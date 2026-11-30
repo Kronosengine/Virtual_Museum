@@ -1,0 +1,55 @@
+{
+  "id": "iuef",
+  "title": "ИУЭФ",
+  "roomModel": "Models/iuef.glb",
+  "roomModelPos": [
+    0,
+    0,
+    0
+  ],
+  "roomModelRot": [
+    0,
+    0,
+    0
+  ],
+  "roomModelScale": [
+    3,
+    3,
+    3
+  ],
+  "colliders": "box",
+  "modelLightScale": 0.02,
+  "modelLightRange": 10,
+  "ambientColor": "#2E2E34",
+  "spawn": [
+    0,
+    3,
+    2.2
+  ],
+  "spawnYaw": 180,
+  "lights": [],
+  "objects": [
+    {
+      "id": "exit_to_hall",
+      "type": "portal",
+      "shape": "none",
+      "label": "Главный холл",
+      "pos": [
+        0,
+        5,
+        13
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        9,
+        10,
+        0.24
+      ],
+      "target": "hall"
+    }
+  ]
+}
