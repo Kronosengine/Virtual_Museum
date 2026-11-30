@@ -7,7 +7,7 @@ using UnityEngine.Networking;
 using UnityEngine.Rendering;
 
 // Читает JSON комнаты из StreamingAssets/Rooms и собирает её:
-// модель комнаты (.glb), свет, объекты (модели .glb, картины, заглушки-фигуры).
+// модель комнаты (.glb), свет, объекты (модели .glb, картины, заглушки-фигуры, зоны на кафедрах).
 public class RoomLoader : MonoBehaviour
 {
     [Header("Настройки")]
@@ -15,8 +15,16 @@ public class RoomLoader : MonoBehaviour
     public Transform player;                 // перетащить сюда Player
 
     public string CurrentRoomId { get; private set; }
+    public RoomData Data { get; private set; }      // данные текущей комнаты (их же правит редактор)
+    public event System.Action RoomChanged;         // комната (пере)загружена
+
+
+    // На сколько метров зона взаимодействия больше самого объекта (чтобы луч попадал в неё раньше, чем в стенку модели)
+    private const float AnchorPadding = 0.06f;
+    private const float MinBoxColliderSize = 0.25f;   // в режиме box детали меньше этого размера без коллайдера
 
     private Transform roomRoot;              // родитель всех объектов текущей комнаты
+    private Transform roomModelRoot;         // загруженная модель комнаты (внутри неё ищем узлы по anchor)
     private readonly List<GltfImport> loadedModels = new List<GltfImport>();
     private readonly List<UnityEngine.Object> tempAssets = new List<UnityEngine.Object>(); // текстуры картин
     private AmbientMode defaultAmbientMode;
@@ -42,6 +50,7 @@ public class RoomLoader : MonoBehaviour
 
         ClearRoom();
         CurrentRoomId = roomId;
+        Data = data;
 
         roomRoot = new GameObject("Room_" + roomId).transform;
         Transform root = roomRoot;           // запоминаем: к моменту окончания загрузки комната может смениться
@@ -64,6 +73,7 @@ public class RoomLoader : MonoBehaviour
         if (root == null) return false;
 
         SetPlayerControl(true);
+        if (RoomChanged != null) RoomChanged();
         Debug.Log("Комната готова: " + data.title + " (" + data.objects.Length + " объектов, " + data.lights.Length + " ламп)");
         return true;
     }
@@ -72,16 +82,16 @@ public class RoomLoader : MonoBehaviour
 
     RoomData ReadRoomFile(string roomId)
     {
-        string path = Path.Combine(Application.streamingAssetsPath, "Rooms", roomId + ".json");
-        if (!File.Exists(path))
+        // Сначала ищем в папке контента (там лежат правки менеджера), потом в StreamingAssets
+        string json = ContentStore.ReadText("Rooms/" + roomId + ".json");
+        if (json == null)
         {
-            Debug.LogError("Не найден файл комнаты: " + path);
+            Debug.LogError("Не найден файл комнаты: Rooms/" + roomId + ".json");
             return null;
         }
 
         try
         {
-            string json = File.ReadAllText(path);
             RoomData data = JsonUtility.FromJson<RoomData>(json);
             if (data == null) throw new System.Exception("пустой результат");
             return data;
@@ -98,6 +108,7 @@ public class RoomLoader : MonoBehaviour
     void ClearRoom()
     {
         if (roomRoot != null) Destroy(roomRoot.gameObject);
+        roomModelRoot = null;
 
         // Освобождаем память, занятую загруженными моделями и картинами
         foreach (GltfImport gltf in loadedModels) gltf.Dispose();
@@ -194,14 +205,69 @@ public class RoomLoader : MonoBehaviour
             return false;
         }
         loadedModels.Add(gltf);
+        roomModelRoot = go.transform;
 
-        // Для комнаты нужны точные коллайдеры по форме стен и пола (а не одна коробка)
+        AdjustModelLights(go, d);
+
+        // Для комнаты нужны коллайдеры, иначе игрок провалится сквозь пол и пройдёт сквозь стены.
+        // Обычно это точный MeshCollider по форме меша. Если меш закрыт для чтения (isReadable = false),
+        // MeshCollider из него не построить, и тогда ставим коробку по границам меша.
+        // Режим "box" (поле colliders в JSON): коробка по границам каждого меша, мелкие детали пропускаются.
+        // Он лёгкий и надёжный для тяжёлых моделей (сотни тысяч треугольников), где MeshCollider может не собраться.
+        bool useBoxes = string.Equals(d.colliders, "box", System.StringComparison.OrdinalIgnoreCase);
+        int meshColliders = 0, boxColliders = 0, skipped = 0;
         foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>())
         {
-            if (mf.sharedMesh != null && mf.GetComponent<Collider>() == null)
-                mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+            Mesh mesh = mf.sharedMesh;
+            if (mesh == null || mf.GetComponent<Collider>() != null) continue;
+
+            if (useBoxes || !mesh.isReadable)
+            {
+                Vector3 size = mesh.bounds.size;
+                Vector3 ls = mf.transform.lossyScale;
+                float maxDim = Mathf.Max(Mathf.Abs(size.x * ls.x), Mathf.Abs(size.y * ls.y), Mathf.Abs(size.z * ls.z));
+                if (useBoxes && maxDim < MinBoxColliderSize) { skipped++; continue; }
+
+                BoxCollider box = mf.gameObject.AddComponent<BoxCollider>();
+                box.center = mesh.bounds.center;
+                box.size = Vector3.Max(size, Vector3.one * 0.02f);
+                boxColliders++;
+            }
+            else
+            {
+                mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mesh;
+                meshColliders++;
+            }
         }
+
+        Debug.Log("Коллайдеры комнаты: " + meshColliders + " по форме меша, " + boxColliders + " коробками, пропущено мелких: " + skipped + ".");
+        if (meshColliders + boxColliders == 0)
+            Debug.LogError("В модели комнаты нет ни одного коллайдера: игрок будет проваливаться сквозь пол.");
         return true;
+    }
+
+    // Лампы, которые пришли внутри .glb (например, из Blender).
+    // В glTF их яркость записана в физических единицах (сотни и тысячи), а в Unity нормальная яркость
+    // порядка 1-5, поэтому без поправки комната выжигается в белый. Поправка задаётся в JSON комнаты:
+    // modelLightScale (множитель яркости) и modelLightRange (дальность света в метрах).
+    void AdjustModelLights(GameObject modelRoot, RoomData d)
+    {
+        Light[] lights = modelRoot.GetComponentsInChildren<Light>(true);
+        if (lights.Length == 0) return;
+
+        if (d.modelLightScale <= 0f)
+        {
+            foreach (Light l in lights) Destroy(l);
+            Debug.Log("Лампы из модели отключены (" + lights.Length + " шт.), свет берётся из блока lights в JSON.");
+            return;
+        }
+
+        foreach (Light l in lights)
+        {
+            l.intensity *= d.modelLightScale;
+            if (d.modelLightRange > 0f && l.type != LightType.Directional) l.range = d.modelLightRange;
+        }
+        Debug.Log("Лампы из модели: " + lights.Length + " шт., яркость x" + d.modelLightScale);
     }
 
     // Пол и четыре стены по размерам из JSON (запасной вариант)
@@ -231,6 +297,13 @@ public class RoomLoader : MonoBehaviour
 
     async Task SpawnObject(ObjectData o, Transform root)
     {
+        // Зона на уже существующем объекте модели комнаты (кафедра с книгой)
+        if (!string.IsNullOrEmpty(o.anchor))
+        {
+            SpawnAnchorZone(o, root);
+            return;
+        }
+
         // 1. Если указана модель, пробуем загрузить её
         if (!string.IsNullOrEmpty(o.model))
         {
@@ -258,9 +331,81 @@ public class RoomLoader : MonoBehaviour
         SpawnPrimitive(o, root, tex);
     }
 
+    // Невидимая зона по размерам узла из модели комнаты: наводишься на кафедру - появляется подсказка
+    void SpawnAnchorZone(ObjectData o, Transform root)
+    {
+        string label = string.IsNullOrEmpty(o.id) ? o.anchor : o.id;
+
+        if (roomModelRoot == null)
+        {
+            Debug.LogWarning("Объект '" + label + "': anchor задан, но модель комнаты не загружена.");
+            return;
+        }
+
+        Transform node = FindDeep(roomModelRoot, o.anchor);
+        if (node == null)
+        {
+            Debug.LogWarning("Объект '" + label + "': в модели комнаты нет узла с именем '" + o.anchor + "'.");
+            return;
+        }
+
+        Renderer[] renderers = node.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0)
+        {
+            Debug.LogWarning("Объект '" + label + "': у узла '" + o.anchor + "' нет видимой геометрии.");
+            return;
+        }
+
+        Bounds b = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+
+        // roomRoot стоит в нуле без поворота и масштаба, поэтому мировые размеры можно использовать напрямую
+        GameObject go = new GameObject(label);
+        go.transform.SetParent(root, false);
+        go.transform.position = b.center;
+
+        BoxCollider col = go.AddComponent<BoxCollider>();
+        col.size = b.size + Vector3.one * AnchorPadding;
+
+        go.AddComponent<RoomObject>().data = o;
+    }
+
+    static Transform FindDeep(Transform parent, string name)
+    {
+        foreach (Transform child in parent)
+        {
+            if (child.name == name) return child;
+            Transform found = FindDeep(child, name);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     // Фигура-заглушка; если есть текстура, то с картинкой
     void SpawnPrimitive(ObjectData o, Transform root, Texture2D tex)
     {
+        // shape = none: невидимая зона для наведения (без картинки)
+        if ((o.shape ?? "").ToLower() == "none")
+        {
+            GameObject zone = new GameObject(string.IsNullOrEmpty(o.id) ? o.type : o.id);
+            zone.transform.SetParent(root, false);
+            ApplyTransform(zone.transform, o);
+            zone.AddComponent<BoxCollider>();      // единичный куб, размер задаётся через scale
+            zone.AddComponent<RoomObject>().data = o;
+            return;
+        }
+
+        // Готовая мебель из кубов (table, chair, bench, pedestal, shelf)
+        if (ProceduralShapes.IsProcedural(o.shape))
+        {
+            GameObject furniture = ProceduralShapes.Build(o.shape, ParseColor(o.color));
+            furniture.name = string.IsNullOrEmpty(o.id) ? o.type : o.id;
+            furniture.transform.SetParent(root, false);
+            ApplyTransform(furniture.transform, o);
+            furniture.AddComponent<RoomObject>().data = o;
+            return;
+        }
+
         GameObject go = GameObject.CreatePrimitive(ShapeToPrimitive(o.shape));
         go.name = string.IsNullOrEmpty(o.id) ? o.type : o.id;
         go.transform.SetParent(root, false);
@@ -346,6 +491,105 @@ public class RoomLoader : MonoBehaviour
         }
     }
 
+    // ---------- правка комнаты (используется редактором) ----------
+
+    // Записывает текущие позиции объектов из сцены в данные комнаты и сохраняет JSON
+    public bool SaveRoom()
+    {
+        if (Data == null || string.IsNullOrEmpty(CurrentRoomId) || roomRoot == null) return false;
+
+        Data.id = CurrentRoomId;
+        foreach (RoomObject ro in roomRoot.GetComponentsInChildren<RoomObject>())
+        {
+            ObjectData o = ro.data;
+            if (o == null || !string.IsNullOrEmpty(o.anchor)) continue;   // зоны на кафедрах привязаны к модели
+            Transform t = ro.transform;
+            o.pos = ToArray(t.localPosition);
+            o.rot = ToArray(t.localEulerAngles);
+            o.scale = ToArray(t.localScale);
+        }
+
+        ContentStore.SaveRoom(CurrentRoomId, JsonUtility.ToJson(Data, true));
+        return true;
+    }
+
+    // ---------- размер комнаты и точка входа (используется редактором) ----------
+
+    public float RoomModelScale
+    {
+        get { return Data != null && Data.roomModelScale != null && Data.roomModelScale.Length >= 3 ? Data.roomModelScale[0] : 1f; }
+    }
+
+    // Размеры загруженной модели комнаты в метрах (с учётом текущего масштаба)
+    public bool TryGetRoomModelBounds(out Bounds b)
+    {
+        b = new Bounds();
+        if (roomModelRoot == null) return false;
+        Renderer[] rs = roomModelRoot.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return false;
+        b = rs[0].bounds;
+        for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+        return true;
+    }
+
+    public void SetRoomModelScale(float s)
+    {
+        if (Data == null) return;
+        Data.roomModelScale = new float[] { s, s, s };
+        if (roomModelRoot != null) roomModelRoot.localScale = Vector3.one * s;
+    }
+
+    // Запоминает, где стоит игрок, как точку появления в этой комнате
+    public void SetSpawnToPlayer()
+    {
+        if (Data == null || player == null) return;
+        Data.spawn = ToArray(player.position);
+        Data.spawnYaw = Round(player.eulerAngles.y);
+    }
+
+    // Добавляет новый объект в текущую комнату (и в данные, и в сцену) и возвращает его
+    public async Task<RoomObject> AddObject(ObjectData o)
+    {
+        if (roomRoot == null || Data == null) return null;
+
+        List<ObjectData> list = new List<ObjectData>();
+        if (Data.objects != null) list.AddRange(Data.objects);
+        list.Add(o);
+        Data.objects = list.ToArray();
+
+        Transform root = roomRoot;
+        await SpawnObject(o, root);
+        if (root == null) return null;
+
+        foreach (RoomObject ro in root.GetComponentsInChildren<RoomObject>())
+            if (ro.data == o) return ro;
+        return null;
+    }
+
+    // Удаляет объект из сцены и из данных комнаты
+    public void RemoveObject(RoomObject ro)
+    {
+        if (ro == null) return;
+
+        List<ObjectData> list = new List<ObjectData>();
+        if (Data != null && Data.objects != null)
+            foreach (ObjectData o in Data.objects)
+                if (o != ro.data) list.Add(o);
+        if (Data != null) Data.objects = list.ToArray();
+
+        Destroy(ro.gameObject);
+    }
+
+    static float[] ToArray(Vector3 v)
+    {
+        return new float[] { Round(v.x), Round(v.y), Round(v.z) };
+    }
+
+    static float Round(float f)
+    {
+        return Mathf.Round(f * 1000f) / 1000f;
+    }
+
     // ---------- вспомогательное ----------
 
     // Относительный путь = файл в StreamingAssets, http(s) = ссылка
@@ -353,8 +597,7 @@ public class RoomLoader : MonoBehaviour
     {
         if (path.StartsWith("http://") || path.StartsWith("https://")) return path;
 
-        string full = Path.Combine(Application.streamingAssetsPath, path);
-        return new System.Uri(full).AbsoluteUri;   // file:///...
+        return ContentStore.ToUri(path);           // file:///... (папка контента или StreamingAssets)
     }
 
     void ApplyTransform(Transform t, ObjectData o)

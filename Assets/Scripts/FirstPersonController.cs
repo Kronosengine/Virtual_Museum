@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 // Простой контроллер от первого лица: ходьба WASD, обзор мышью, Shift - бег, Пробел - прыжок.
 // Повесить на объект Player (с компонентом Character Controller).
@@ -30,7 +31,8 @@ public class FirstPersonController : MonoBehaviour
     {
         // Esc - освободить курсор, клик - снова захватить
         if (Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
-        if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked) LockCursor(true);
+        if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked
+    && !(EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())) LockCursor(true);
 
         if (Cursor.lockState != CursorLockMode.Locked) return;
 
