@@ -7550,6 +7550,9 @@ MonoBehaviour:
   rewritePass: {fileID: 2006961652}
   usernameError: {fileID: 175266150}
   passwordError: {fileID: 1301271693}
+  windowLogin: {fileID: 2086320401}
+  windowRegister: {fileID: 1103462300}
+  windowForgot: {fileID: 315608018}
 --- !u!4 &1571479418
 Transform:
   m_ObjectHideFlags: 0
@@ -9327,7 +9330,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2086320402
 RectTransform:
   m_ObjectHideFlags: 0
@@ -9489,7 +9492,7 @@ MonoBehaviour:
   dimBackground: {fileID: 668884918}
   topPanelLoginButton: {fileID: 99099457}
   buttonToRegister: {fileID: 0}
-  buttonToForgot: {fileID: 2006961652}
+  buttonToForgot: {fileID: 0}
   buttonRegisterToLog: {fileID: 1384328350}
   buttonForgotToLog: {fileID: 678568484}
 --- !u!1660057539 &9223372036854775807
