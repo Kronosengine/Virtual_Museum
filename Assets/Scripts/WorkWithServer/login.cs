@@ -30,18 +30,28 @@ public class Login : MonoBehaviour
         {"user not found", "Пользователь не найден" },
         {"empty text", "Заполните это поле" }
     };
+    private void ClearAll()
+    {
+        username.text = "";
+        password.text = "";
+        usernameError.text = "";
+        passwordError.text = "";
+    }
     private bool isVisible = false;
+
     private void OnLoginClick()
     {
         _ = LoginClick();
     }
     private void OnRegClick()
     {
+        ClearAll();
         windowLogin.SetActive(false);
         windowRegister.SetActive(true);
     }
     private void OnForgotClick()
     {
+        ClearAll();
         windowLogin.SetActive(false);
         windowForgot.SetActive(true);
     }
@@ -70,9 +80,9 @@ public class Login : MonoBehaviour
     }
     private async Task LoginClick()
     {
-        bool textIsEmpty = false;
         usernameError.text = "";
         passwordError.text = "";
+        bool textIsEmpty = false;
         if (username.text.Trim() == "")
         {
             usernameError.text = parseResult["empty text"];

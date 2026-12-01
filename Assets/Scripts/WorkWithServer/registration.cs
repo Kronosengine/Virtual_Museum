@@ -31,6 +31,15 @@ public class Registration : MonoBehaviour
         {"empty text", "Заполните это поле" }
     };
     private bool isVisible = false;
+    private void ClearAll()
+    {
+        username.text = "";
+        password.text = "";
+        name.text = "";
+        nameError.text = "";
+        usernameError.text = "";
+        passwordError.text = "";
+    }
     private void OnRegistrationClick()
     {
         _ = RegistrationClick();
@@ -45,6 +54,7 @@ public class Registration : MonoBehaviour
     }
     private void OnLoginClick()
     {
+        ClearAll();
         windowRegister.SetActive(false);
         windowLogin.SetActive(true);
     }
