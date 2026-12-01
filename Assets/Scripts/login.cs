@@ -63,11 +63,14 @@ public class Login : MonoBehaviour
     private void OnDisable()
     {
         login.onClick.RemoveListener(OnLoginClick);
+        eye.onClick.RemoveListener(EyeButtonClick);
+        registration.onClick.RemoveListener(OnRegClick);
+        rewritePass.onClick.RemoveListener(OnForgotClick);
+
     }
     private async Task LoginClick()
     {
         bool textIsEmpty = false;
-        Debug.Log("buttonClick");
         usernameError.text = "";
         passwordError.text = "";
         if (username.text.Trim() == "")
@@ -85,22 +88,23 @@ public class Login : MonoBehaviour
         try
         {
             AuthResponse answer = await AskServer(username.text, password.text);
-            try
-            {
-                usernameError.text = parseResult[answer.res];
-            }
-            catch
-            {
-                Debug.Log("unknown key");
-            }
+
             if (!answer.ok)
             {
+                string key = answer.res?.ToString();
+                if (key != null && parseResult.TryGetValue(key, out string errorMessage))
+                {
+                    usernameError.text = errorMessage;
+                }
+                else
+                {
+                    Debug.Log("unknown key");
+                }
                 return;
             }
-            else
-            {
-                
-            }
+            var data = answer.res;
+            Data.Token = data?["token"]?.ToString();
+            Data.Status = data?["status"]?.ToString();
         }
         catch (Exception ex)
         {
