@@ -16344,8 +16344,8 @@ MonoBehaviour:
   windowForgot: {fileID: 315608018}
   dimBackground: {fileID: 668884918}
   topPanelLoginButton: {fileID: 99099457}
-  buttonToRegister: {fileID: 116501543}
-  buttonToForgot: {fileID: 2006961652}
+  buttonToRegister: {fileID: 0}
+  buttonToForgot: {fileID: 0}
   buttonRegisterToLog: {fileID: 1384328350}
   buttonForgotToLog: {fileID: 678568484}
 --- !u!1 &2139791494
