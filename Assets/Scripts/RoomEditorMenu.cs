@@ -47,7 +47,6 @@ public partial class RoomEditor
     private string heightText = "3";            // желаемая высота комнаты в метрах
 
     private float menuInnerWidth = 500f;
-    private GUIStyle tileTitleStyle, tileBigStyle, headerStyle;
 
     // ---------- открытие и закрытие ----------
 
@@ -364,56 +363,45 @@ public partial class RoomEditor
 
     // ---------- рисование ----------
 
-    void EnsureMenuStyles()
+    void DrawMenu(float w, float h)
     {
-        if (tileTitleStyle != null) return;
-
-        tileTitleStyle = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
-        tileTitleStyle.normal.textColor = Color.white;
-
-        tileBigStyle = new GUIStyle(GUI.skin.label) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        tileBigStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
-
-        headerStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold };
-        headerStyle.normal.textColor = new Color(0.62f, 0.7f, 0.85f);
-    }
-
-    void DrawMenu(float w, float h, Texture2D white)
-    {
-        EnsureMenuStyles();
-
-        float pw = Mathf.Min(620f, w * 0.5f);
+        float pw = Mathf.Min(610f, w * 0.48f);
         Rect panel = new Rect(w - pw - 16f, 16f, pw, h - 32f);
-        menuInnerWidth = panel.width - 28f - 22f;   // минус поля и полоса прокрутки
+        menuInnerWidth = panel.width - 36f - 20f;   // минус поля и полоса прокрутки
 
-        GUI.color = new Color(0.07f, 0.07f, 0.09f, 0.96f);
-        GUI.DrawTexture(panel, white);
-        GUI.color = Color.white;
+        MuseumGUIStyle.DrawPanelBox(panel);
 
-        GUILayout.BeginArea(new Rect(panel.x + 14f, panel.y + 12f, panel.width - 28f, panel.height - 24f));
+        GUILayout.BeginArea(new Rect(panel.x + 18f, panel.y + 14f, panel.width - 36f, panel.height - 28f));
 
         GUILayout.BeginHorizontal();
-        GUILayout.Label("КАТАЛОГ", boldStyle);
+        GUILayout.Label("КАТАЛОГ ИНСТРУМЕНТОВ", MuseumGUIStyle.Title, GUILayout.Height(36f));
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button("Закрыть (Tab)", buttonStyle, GUILayout.Width(170f), GUILayout.Height(36f)))
+        if (GUILayout.Button("Закрыть [Tab]", MuseumGUIStyle.Button, GUILayout.Width(156f), GUILayout.Height(34f)))
             Defer(CloseMenu);
         GUILayout.EndHorizontal();
 
-        GUILayout.BeginHorizontal();
-        TabButton("Предметы", MenuTab.Items);
-        TabButton("Комнаты", MenuTab.Rooms);
-        GUILayout.EndHorizontal();
+        GUILayout.Space(4f);
+        MuseumGUIStyle.DrawLayoutDivider();
         GUILayout.Space(8f);
+
+        GUILayout.BeginHorizontal();
+        TabButton("Предметы и модели", MenuTab.Items);
+        GUILayout.Space(6f);
+        TabButton("Залы и комнаты", MenuTab.Rooms);
+        GUILayout.EndHorizontal();
+        GUILayout.Space(10f);
 
         if (tab == MenuTab.Items) DrawItemsTab();
         else DrawRoomsTab();
 
         if (!string.IsNullOrEmpty(menuMessage))
         {
-            GUILayout.Space(6f);
-            GUI.color = new Color(1f, 0.8f, 0.45f);
-            GUILayout.Label(menuMessage, labelStyle);
+            GUILayout.Space(8f);
+            GUILayout.BeginVertical(MuseumGUIStyle.Card);
+            GUI.color = MuseumGUIStyle.BrassBright;
+            GUILayout.Label(menuMessage, MuseumGUIStyle.Label);
             GUI.color = Color.white;
+            GUILayout.EndVertical();
         }
 
         GUILayout.EndArea();
@@ -421,10 +409,9 @@ public partial class RoomEditor
 
     void TabButton(string text, MenuTab t)
     {
-        GUI.backgroundColor = tab == t ? new Color(1f, 0.85f, 0.3f) : Color.white;
-        if (GUILayout.Button(text, buttonStyle, GUILayout.Height(40f)))
+        GUIStyle style = tab == t ? MuseumGUIStyle.PrimaryButton : MuseumGUIStyle.Button;
+        if (GUILayout.Button(text, style, GUILayout.Height(38f)))
             Defer(() => { tab = t; menuMessage = ""; confirmDeleteId = null; });
-        GUI.backgroundColor = Color.white;
     }
 
     // ---------- вкладка «Предметы» ----------
@@ -433,7 +420,7 @@ public partial class RoomEditor
     {
         scrollItems = GUILayout.BeginScrollView(scrollItems, false, false, GUILayout.ExpandHeight(true));
 
-        GUILayout.Label("Нажмите на предмет: он окажется «в руке». ЛКМ — поставить, ПКМ — отмена.", smallStyle);
+        GUILayout.Label("Нажмите на предмет — он окажется «в руке». ЛКМ — поставить, ПКМ — отмена.", MuseumGUIStyle.Small);
         GUILayout.Space(4f);
 
         string lastCategory = null;
@@ -454,9 +441,12 @@ public partial class RoomEditor
         foreach (Entry e in allItems) if (e.model != null) { hasModels = true; break; }
         if (!hasModels)
         {
-            GUILayout.Space(8f);
-            GUILayout.Label("МОДЕЛИ ИЗ ПАПКИ MODELS/ITEMS", headerStyle);
-            GUILayout.Label("Пока пусто. Положите файлы .glb в папку StreamingAssets/Models/Items (или в папку контента), и они появятся здесь с превью.", smallStyle);
+            GUILayout.Space(10f);
+            GUILayout.BeginVertical(MuseumGUIStyle.Card);
+            GUILayout.Label("МОДЕЛИ ИЗ ПАПКИ MODELS/ITEMS", MuseumGUIStyle.SectionHeader);
+            GUILayout.Space(4f);
+            GUILayout.Label("Пока пусто. Положите файлы .glb в папку StreamingAssets/Models/Items (или в папку контента), и они появятся здесь с превью.", MuseumGUIStyle.Small);
+            GUILayout.EndVertical();
         }
 
         GUILayout.EndScrollView();
@@ -464,13 +454,14 @@ public partial class RoomEditor
 
     void DrawGroup(string category, List<Entry> list)
     {
-        GUILayout.Space(8f);
-        GUILayout.Label(category.ToUpper(), headerStyle);
+        GUILayout.Space(10f);
+        GUILayout.Label("» " + category.ToUpper(), MuseumGUIStyle.SectionHeader);
+        GUILayout.Space(3f);
 
         const int cols = 3;
         const float gap = 10f;
-        float tile = Mathf.Max(60f, (menuInnerWidth - gap * (cols - 1)) / cols);
-        float tileH = tile + 30f;
+        float tile = Mathf.Max(64f, (menuInnerWidth - gap * (cols - 1)) / cols);
+        float tileH = tile + 32f;
 
         for (int i = 0; i < list.Count; i += cols)
         {
@@ -485,41 +476,40 @@ public partial class RoomEditor
         }
     }
 
-    // Плитка: картинка (или цветной квадрат с буквой, пока превью рисуется) и название под ней
+    // Плитка: орехово-латунная рамка с состояниями Normal / Hover / Pressed + 3D-превью + подпись
     void DrawTile(Rect r, string title, Texture preview, Color accent, System.Action onClick)
     {
         Texture2D white = Texture2D.whiteTexture;
         bool hover = r.Contains(Event.current.mousePosition);
+        bool pressed = hover && Input.GetMouseButton(0);
 
-        GUI.color = hover ? new Color(0.30f, 0.33f, 0.40f, 1f) : new Color(0.16f, 0.17f, 0.21f, 1f);
-        GUI.DrawTexture(r, white);
-        if (hover)
-        {
-            GUI.color = new Color(1f, 0.85f, 0.3f, 1f);
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 2f), white);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 2f, r.width, 2f), white);
-            GUI.DrawTexture(new Rect(r.x, r.y, 2f, r.height), white);
-            GUI.DrawTexture(new Rect(r.xMax - 2f, r.y, 2f, r.height), white);
-        }
+        MuseumGUIStyle.DrawTileFrame(r, hover, pressed);
 
-        const float pad = 6f;
-        Rect img = new Rect(r.x + pad, r.y + pad, r.width - 2f * pad, r.width - 2f * pad);
+        const float pad = 7f;
+        float pressShift = pressed ? 1.5f : 0f;
+        Rect img = new Rect(r.x + pad, r.y + pad + pressShift, r.width - 2f * pad, r.width - 2f * pad);
+
+        // Тонкий латунный кант вокруг окошка превью
+        GUI.color = hover ? MuseumGUIStyle.BrassBright : new Color(0.45f, 0.32f, 0.16f, 0.85f);
+        GUI.DrawTexture(new Rect(img.x - 1f, img.y - 1f, img.width + 2f, img.height + 2f), white);
+
         if (preview != null)
         {
-            GUI.color = Color.white;
+            GUI.color = pressed ? new Color(0.82f, 0.78f, 0.74f, 1f) : Color.white;
             GUI.DrawTexture(img, preview, ScaleMode.ScaleToFit, false);
         }
         else
         {
-            GUI.color = Color.Lerp(new Color(0.12f, 0.13f, 0.16f), accent, 0.4f);
+            GUI.color = Color.Lerp(new Color(0.16f, 0.10f, 0.06f, 1f), accent, 0.36f);
             GUI.DrawTexture(img, white);
             GUI.color = Color.white;
             string mono = string.IsNullOrEmpty(title) ? "?" : title.Substring(0, 1).ToUpper();
-            GUI.Label(img, mono, tileBigStyle);
+            GUI.Label(img, mono, MuseumGUIStyle.TileMonogram);
         }
 
+        GUI.color = hover ? MuseumGUIStyle.BrassBright : Color.white;
+        GUI.Label(new Rect(r.x + 5f, img.yMax + 3f, r.width - 10f, 24f), title, MuseumGUIStyle.TileTitle);
         GUI.color = Color.white;
-        GUI.Label(new Rect(r.x + 4f, img.yMax + 2f, r.width - 8f, 24f), title, tileTitleStyle);
 
         if (GUI.Button(r, GUIContent.none, GUIStyle.none)) Defer(onClick);
     }
@@ -533,21 +523,24 @@ public partial class RoomEditor
         DrawCurrentRoomCard();
 
         // --- создание комнаты ---
-        GUILayout.Space(14f);
-        GUILayout.Label("НОВАЯ КОМНАТА", headerStyle);
+        GUILayout.Space(12f);
+        GUILayout.BeginVertical(MuseumGUIStyle.Card);
+        GUILayout.Label("» НОВАЯ КОМНАТА", MuseumGUIStyle.SectionHeader);
+        GUILayout.Space(4f);
         if (newRoomModel == null)
         {
-            GUILayout.Label("Выберите модель комнаты (файлы .glb из папок Models и Models/Rooms):", smallStyle);
+            GUILayout.Label("Выберите модель комнаты (файлы .glb из папок Models и Models/Rooms):", MuseumGUIStyle.Small);
             if (roomModelEntries.Count == 0)
-                GUILayout.Label("Моделей нет. Положите .glb в StreamingAssets/Models/Rooms.", smallStyle);
+                GUILayout.Label("Моделей нет. Положите .glb в StreamingAssets/Models/Rooms.", MuseumGUIStyle.Small);
 
             const int cols = 3;
             const float gap = 10f;
-            float tile = Mathf.Max(60f, (menuInnerWidth - gap * (cols - 1)) / cols);
-            float tileH = tile + 30f;
+            float innerCardW = menuInnerWidth - 26f;
+            float tile = Mathf.Max(60f, (innerCardW - gap * (cols - 1)) / cols);
+            float tileH = tile + 32f;
             for (int i = 0; i < roomModelEntries.Count; i += cols)
             {
-                Rect row = GUILayoutUtility.GetRect(menuInnerWidth, tileH + gap);
+                Rect row = GUILayoutUtility.GetRect(innerCardW, tileH + gap);
                 for (int k = 0; k < cols && i + k < roomModelEntries.Count; k++)
                 {
                     Entry m = roomModelEntries[i + k];
@@ -564,52 +557,61 @@ public partial class RoomEditor
         }
         else
         {
-            GUILayout.Label("Модель: " + newRoomModel.model, smallStyle);
-            GUILayout.Label("Название (как увидят пользователи):", smallStyle);
-            newRoomTitle = GUILayout.TextField(newRoomTitle, 60, fieldStyle, GUILayout.Height(36f));
-            GUILayout.Label("ID (латиницей, например ivitsh):", smallStyle);
-            newRoomId = GUILayout.TextField(newRoomId, 40, fieldStyle, GUILayout.Height(36f));
+            GUILayout.Label("Модель: " + newRoomModel.model, MuseumGUIStyle.Small);
+            GUILayout.Space(4f);
+            GUILayout.Label("Название (как увидят посетители):", MuseumGUIStyle.Small);
+            newRoomTitle = GUILayout.TextField(newRoomTitle, 60, MuseumGUIStyle.Field, GUILayout.Height(36f));
+            GUILayout.Space(4f);
+            GUILayout.Label("ID (латиницей, например ivitsh):", MuseumGUIStyle.Small);
+            newRoomId = GUILayout.TextField(newRoomId, 40, MuseumGUIStyle.Field, GUILayout.Height(36f));
+            GUILayout.Space(8f);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Создать и войти", buttonStyle, GUILayout.Height(40f))) Defer(CreateRoom);
-            if (GUILayout.Button("Назад", buttonStyle, GUILayout.Height(40f))) Defer(() => { newRoomModel = null; menuMessage = ""; });
+            if (GUILayout.Button("Создать и войти", MuseumGUIStyle.PrimaryButton, GUILayout.Height(38f))) Defer(CreateRoom);
+            if (GUILayout.Button("Назад", MuseumGUIStyle.Button, GUILayout.Height(38f))) Defer(() => { newRoomModel = null; menuMessage = ""; });
             GUILayout.EndHorizontal();
         }
+        GUILayout.EndVertical();
 
         // --- существующие комнаты ---
-        GUILayout.Space(14f);
-        GUILayout.Label("ВСЕ КОМНАТЫ", headerStyle);
+        GUILayout.Space(12f);
+        GUILayout.Label("» ВСЕ КОМНАТЫ", MuseumGUIStyle.SectionHeader);
+        GUILayout.Space(2f);
 
         bool portalSelected = selected != null && selected.data != null && selected.data.type == "portal";
         GUILayout.Label(portalSelected
             ? "Выбрана картина-портал: кнопка «Привязать» направит её в нужную комнату."
-            : "Чтобы привязать комнату к картине, закройте каталог (Tab), выберите картину (ЛКМ) и откройте каталог снова.", smallStyle);
+            : "Чтобы привязать комнату к картине, закройте каталог (Tab), выберите картину (ЛКМ) и откройте каталог снова.", MuseumGUIStyle.Small);
+        GUILayout.Space(4f);
 
         foreach (RoomInfo r in roomList)
         {
             RoomInfo room = r;
             bool here = room.id == loader.CurrentRoomId;
 
+            GUILayout.BeginVertical(MuseumGUIStyle.Card);
+            GUI.color = here ? MuseumGUIStyle.BrassBright : Color.white;
+            GUILayout.Label(room.title + "   [" + room.id + "]" + (here ? "   — вы здесь" : ""), MuseumGUIStyle.Label);
+            GUI.color = Color.white;
             GUILayout.Space(4f);
-            GUILayout.Label(room.title + "   [" + room.id + "]" + (here ? "   — вы здесь" : ""), labelStyle);
             GUILayout.BeginHorizontal();
 
             GUI.enabled = !here;
-            if (GUILayout.Button("Перейти", buttonStyle, GUILayout.Height(34f))) Defer(() => GoToRoom(room.id));
+            if (GUILayout.Button("Перейти", MuseumGUIStyle.Button, GUILayout.Height(34f))) Defer(() => GoToRoom(room.id));
             GUI.enabled = portalSelected;
-            if (GUILayout.Button("Привязать", buttonStyle, GUILayout.Height(34f))) Defer(() => BindRoomToSelected(room));
+            if (GUILayout.Button("Привязать", portalSelected ? MuseumGUIStyle.PrimaryButton : MuseumGUIStyle.Button, GUILayout.Height(34f))) Defer(() => BindRoomToSelected(room));
             GUI.enabled = true;
 
             bool confirming = confirmDeleteId == room.id;
-            GUI.backgroundColor = confirming ? new Color(1f, 0.45f, 0.4f) : Color.white;
-            if (GUILayout.Button(confirming ? "Точно?" : "Удалить", buttonStyle, GUILayout.Height(34f)))
+            if (GUILayout.Button(confirming ? "Точно удалить?" : "Удалить", MuseumGUIStyle.DangerButton, GUILayout.Height(34f)))
                 Defer(() =>
                 {
                     if (confirmDeleteId == room.id) DeleteRoomNow(room.id);
-                    else { confirmDeleteId = room.id; menuMessage = "Нажмите «Точно?», чтобы удалить комнату " + room.title + "."; }
+                    else { confirmDeleteId = room.id; menuMessage = "Нажмите «Точно удалить?», чтобы удалить комнату " + room.title + "."; }
                 });
-            GUI.backgroundColor = Color.white;
 
             GUILayout.EndHorizontal();
+            GUILayout.EndVertical();
+            GUILayout.Space(6f);
         }
 
         GUILayout.EndScrollView();
@@ -618,43 +620,58 @@ public partial class RoomEditor
     // Карточка «Эта комната»: размер модели, подгонка масштаба, точка входа
     void DrawCurrentRoomCard()
     {
-        GUILayout.Label("ЭТА КОМНАТА", headerStyle);
+        GUILayout.BeginVertical(MuseumGUIStyle.Card);
+        GUILayout.Label("» ЭТА КОМНАТА", MuseumGUIStyle.SectionHeader);
+        GUILayout.Space(4f);
         string title = loader.Data != null && !string.IsNullOrEmpty(loader.Data.title) ? loader.Data.title : loader.CurrentRoomId;
 
         Bounds b;
         bool hasBounds = loader.TryGetRoomModelBounds(out b);
         if (!hasBounds)
         {
-            GUILayout.Label(title + ": у комнаты нет модели .glb (стены строятся из простых блоков).", smallStyle);
+            GUILayout.Label(title + ": у комнаты нет модели .glb (стены строятся из простых блоков).", MuseumGUIStyle.Small);
         }
         else
         {
             GUILayout.Label(title + "\nРазмер модели: "
                 + b.size.x.ToString("0.0") + " × " + b.size.y.ToString("0.0") + " × " + b.size.z.ToString("0.0")
-                + " м, масштаб ×" + loader.RoomModelScale.ToString("0.###"), labelStyle);
+                + " м   ·   масштаб ×" + loader.RoomModelScale.ToString("0.###"), MuseumGUIStyle.Label);
 
             if (b.size.y < 2.3f)
-                GUILayout.Label("Потолок ниже 2.3 м: рядом с ним игрок кажется огромным. Увеличьте комнату (кнопки ниже).", smallStyle);
+            {
+                GUI.color = MuseumGUIStyle.WarnCoral;
+                GUILayout.Label("Потолок ниже 2.3 м: рядом с ним игрок кажется огромным. Увеличьте комнату ниже.", MuseumGUIStyle.Small);
+                GUI.color = Color.white;
+            }
             else if (b.size.y > 15f)
-                GUILayout.Label("Потолок выше 15 м: игрок будет казаться крошечным. Возможно, комнату нужно уменьшить.", smallStyle);
+            {
+                GUI.color = MuseumGUIStyle.WarnCoral;
+                GUILayout.Label("Потолок выше 15 м: игрок будет казаться крошечным. Возможно, комнату нужно уменьшить.", MuseumGUIStyle.Small);
+                GUI.color = Color.white;
+            }
 
+            GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Высота комнаты, м:", smallStyle, GUILayout.Width(150f));
-            heightText = GUILayout.TextField(heightText, 6, fieldStyle, GUILayout.Width(80f), GUILayout.Height(34f));
-            if (GUILayout.Button("Подогнать", buttonStyle, GUILayout.Height(34f))) Defer(FitRoomHeight);
+            GUILayout.Label("Высота, м:", MuseumGUIStyle.Small, GUILayout.Width(92f), GUILayout.Height(34f));
+            heightText = GUILayout.TextField(heightText, 6, MuseumGUIStyle.Field, GUILayout.Width(84f), GUILayout.Height(34f));
+            if (GUILayout.Button("Подогнать", MuseumGUIStyle.PrimaryButton, GUILayout.Height(34f))) Defer(FitRoomHeight);
             GUILayout.EndHorizontal();
 
+            GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Масштаб:", smallStyle, GUILayout.Width(80f));
-            if (GUILayout.Button("×0.5", buttonStyle, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 0.5f));
-            if (GUILayout.Button("×0.8", buttonStyle, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 0.8f));
-            if (GUILayout.Button("×1.25", buttonStyle, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 1.25f));
-            if (GUILayout.Button("×2", buttonStyle, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 2f));
-            if (GUILayout.Button("×10", buttonStyle, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 10f));
+            GUILayout.Label("Масштаб:", MuseumGUIStyle.Small, GUILayout.Width(82f), GUILayout.Height(32f));
+            if (GUILayout.Button("×0.5", MuseumGUIStyle.ToolButton, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 0.5f));
+            if (GUILayout.Button("×0.8", MuseumGUIStyle.ToolButton, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 0.8f));
+            if (GUILayout.Button("×1.25", MuseumGUIStyle.ToolButton, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 1.25f));
+            if (GUILayout.Button("×2", MuseumGUIStyle.ToolButton, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 2f));
+            if (GUILayout.Button("×10", MuseumGUIStyle.ToolButton, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 10f));
             GUILayout.EndHorizontal();
-            GUILayout.Label("Масштаб сразу сохраняется, комната перезагрузится.", smallStyle);
+            GUILayout.Space(2f);
+            GUILayout.Label("Масштаб сразу сохраняется, комната перезагрузится.", MuseumGUIStyle.Small);
         }
 
-        if (GUILayout.Button("Вход в комнату — где я стою сейчас", buttonStyle, GUILayout.Height(34f))) Defer(SetSpawnHere);
+        GUILayout.Space(6f);
+        if (GUILayout.Button("Задать вход в комнату здесь", MuseumGUIStyle.Button, GUILayout.Height(36f))) Defer(SetSpawnHere);
+        GUILayout.EndVertical();
     }
 }

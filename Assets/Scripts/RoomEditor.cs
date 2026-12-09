@@ -44,8 +44,6 @@ public partial class RoomEditor : MonoBehaviour
     private string toast;
     private float toastUntil;
 
-    private GUIStyle labelStyle, boldStyle, smallStyle, smallCenter, fieldStyle, buttonStyle, toastStyle;
-
     void Start()
     {
         Active = false;
@@ -405,28 +403,6 @@ public partial class RoomEditor : MonoBehaviour
         return true;
     }
 
-    void EnsureStyles()
-    {
-        if (labelStyle != null) return;
-
-        labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, wordWrap = true };
-        labelStyle.normal.textColor = Color.white;
-
-        boldStyle = new GUIStyle(labelStyle) { fontStyle = FontStyle.Bold, fontSize = 20 };
-        boldStyle.normal.textColor = new Color(1f, 0.85f, 0.3f);
-
-        smallStyle = new GUIStyle(labelStyle) { fontSize = 16 };
-        smallStyle.normal.textColor = new Color(0.85f, 0.85f, 0.85f);
-
-        smallCenter = new GUIStyle(smallStyle) { alignment = TextAnchor.MiddleCenter };
-
-        toastStyle = new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleCenter, fontSize = 20 };
-        toastStyle.normal.textColor = new Color(1f, 0.85f, 0.5f);
-
-        fieldStyle = new GUIStyle(GUI.skin.textField) { fontSize = 22 };
-        buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 20 };
-    }
-
     static void DrawLine(Vector2 a, Vector2 b, float width, Color c)
     {
         Vector2 d = b - a;
@@ -470,7 +446,22 @@ public partial class RoomEditor : MonoBehaviour
 
     void OnGUI()
     {
-        EnsureStyles();
+        MuseumGUIStyle.Ensure();
+        GUISkin prevSkin = GUI.skin;
+        GUI.skin = MuseumGUIStyle.Skin;
+        try
+        {
+            DrawEditorGUI();
+        }
+        finally
+        {
+            GUI.skin = prevSkin;
+            GUI.color = Color.white;
+        }
+    }
+
+    void DrawEditorGUI()
+    {
         float w = Screen.width, h = Screen.height;
         Texture2D white = Texture2D.whiteTexture;
 
@@ -485,97 +476,186 @@ public partial class RoomEditor : MonoBehaviour
             if (Event.current.type == EventType.Repaint)
             {
                 Bounds b;
-                if (hovered != null && hovered != selected && TryGetBounds(hovered, out b)) DrawBox(b, new Color(1f, 1f, 1f, 0.7f), 2f);
+                if (hovered != null && hovered != selected && TryGetBounds(hovered, out b))
+                    DrawBox(b, new Color(0.96f, 0.88f, 0.68f, 0.78f), 2f);
                 if (selected != null && TryGetBounds(selected, out b))
-                    DrawBox(b, grabbing ? new Color(0.4f, 1f, 0.5f, 1f) : new Color(1f, 0.85f, 0.2f, 1f), 3f);
+                    DrawBox(b, grabbing ? MuseumGUIStyle.EmeraldGlow : MuseumGUIStyle.GoldHighlight, 3f);
             }
 
-            DrawPanel(white);
-            if (menuOpen) DrawMenu(w, h, white);
+            DrawPanel(w);
+            if (menuOpen) DrawMenu(w, h);
 
-            // Название объекта под прицелом
-            if (hovered != null && !grabbing)
+            // Название объекта под прицелом в орехово-латунной плашке
+            if (hovered != null && !grabbing && !menuOpen)
             {
-                GUI.Label(new Rect(w / 2f - 300f, h / 2f + 24f, 600f, 30f), Describe(hovered), toastStyle);
-                if (IsMovable(hovered))
-                    GUI.Label(new Rect(w / 2f - 300f, h / 2f + 52f, 600f, 26f), "клик — выбрать, держать ЛКМ — перетащить", smallCenter);
+                string title = Describe(hovered);
+                bool movable = IsMovable(hovered);
+                float pillW = Mathf.Clamp(MuseumGUIStyle.Toast.CalcSize(new GUIContent(title)).x + 56f, 280f, 560f);
+                float pillH = movable ? 62f : 38f;
+                Rect pill = new Rect(w / 2f - pillW / 2f, h / 2f + 24f, pillW, pillH);
+                MuseumGUIStyle.DrawPillBox(pill);
+                GUI.Label(new Rect(pill.x + 12f, pill.y + 6f, pill.width - 24f, 26f), title, MuseumGUIStyle.Toast);
+                if (movable)
+                    GUI.Label(new Rect(pill.x + 12f, pill.y + 33f, pill.width - 24f, 22f), "ЛКМ — выбрать   ·   удерживать ЛКМ — перетащить", MuseumGUIStyle.SmallCenter);
             }
         }
 
         if (Time.unscaledTime < toastUntil && !string.IsNullOrEmpty(toast))
-            GUI.Label(new Rect(0f, h * 0.88f, w, 40f), toast, toastStyle);
+            MuseumGUIStyle.DrawToastBanner(w * 0.5f, h * 0.87f, toast);
 
         GUI.color = Color.white;
     }
 
-    void DrawPanel(Texture2D white)
+    void DrawToolbarButtons(float x, float y, float width)
     {
-        string title = loader != null && loader.Data != null && !string.IsNullOrEmpty(loader.Data.title) ? loader.Data.title : "";
-        string selShort = selected == null ? "" : "   |   выбрано: " + Describe(selected);
-        float pw = 520f;
+        const float gap = 6f;
+        const float bh = 32f;
+        float avail = Mathf.Max(320f, width - gap * 4f);
+        float bwCatalog = Mathf.Floor(avail * 0.23f);
+        float bwSave    = Mathf.Floor(avail * 0.21f);
+        float bwUndo    = Mathf.Floor(avail * 0.18f);
+        float bwHints   = Mathf.Floor(avail * 0.20f);
+        float bwExit    = avail - bwCatalog - bwSave - bwUndo - bwHints;
 
-        // Свёрнутая панель: одна узкая строка
+        float cx = x;
+        GUIStyle catStyle = menuOpen ? MuseumGUIStyle.PrimaryToolButton : MuseumGUIStyle.ToolButton;
+        if (GUI.Button(new Rect(cx, y, bwCatalog, bh), "Каталог [Tab]", catStyle))
+            Defer(() => { if (menuOpen) CloseMenu(); else if (!grabbing) OpenMenu(); });
+        cx += bwCatalog + gap;
+
+        GUIStyle saveStyle = dirty ? MuseumGUIStyle.PrimaryToolButton : MuseumGUIStyle.ToolButton;
+        if (GUI.Button(new Rect(cx, y, bwSave, bh), dirty ? "Сохранить *" : "Сохранить", saveStyle))
+            Defer(Save);
+        cx += bwSave + gap;
+
+        bool prevEnabled = GUI.enabled;
+        GUI.enabled = dirty && !reloading;
+        if (GUI.Button(new Rect(cx, y, bwUndo, bh), "Сброс [F5]", MuseumGUIStyle.ToolButton))
+            Defer(Reload);
+        GUI.enabled = prevEnabled;
+        cx += bwUndo + gap;
+
+        GUIStyle hintBtnStyle = hintsOpen ? MuseumGUIStyle.PrimaryToolButton : MuseumGUIStyle.ToolButton;
+        if (GUI.Button(new Rect(cx, y, bwHints, bh), hintsOpen ? "Скрыть [H]" : "Справка [H]", hintBtnStyle))
+            Defer(() => hintsOpen = !hintsOpen);
+        cx += bwHints + gap;
+
+        if (GUI.Button(new Rect(cx, y, bwExit, bh), "Выход [F2]", MuseumGUIStyle.ToolButton))
+            Defer(Exit);
+    }
+
+    static void DrawHotkeyRow(ref float y, float x, float w, string key, string desc)
+    {
+        const float keyW = 84f;
+        GUI.Label(new Rect(x, y, keyW, 24f), key, MuseumGUIStyle.Keycap);
+        GUI.Label(new Rect(x + keyW + 10f, y + 1f, w - keyW - 10f, 24f), desc, MuseumGUIStyle.Small);
+        y += 27f;
+    }
+
+    void DrawPanel(float screenW)
+    {
+        string title = loader != null && loader.Data != null && !string.IsNullOrEmpty(loader.Data.title) ? loader.Data.title : "Зал музея";
+        float pw = Mathf.Min(568f, screenW * 0.45f);
+        float innerX = 16f + 16f;
+        float innerW = pw - 32f;
+
+        // Свёрнутая панель инструментов: компактная орехово-латунная плашка с кнопками
         if (!hintsOpen)
         {
-            string line = "РЕДАКТИРОВАНИЕ  " + title + (dirty ? "   [не сохранено]" : "") + selShort
-                        + "\nTab — каталог   H — подсказки   F2 — выход";
-            float lh = smallStyle.CalcHeight(new GUIContent(line), pw - 24f);
-            Rect small = new Rect(16f, 16f, pw, lh + 14f);
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
-            GUI.DrawTexture(small, white);
-            GUI.color = dirty ? new Color(1f, 0.75f, 0.7f) : Color.white;
-            GUI.Label(new Rect(small.x + 12f, small.y + 6f, pw - 24f, lh), line, smallStyle);
-            GUI.color = Color.white;
+            bool hasSel = selected != null;
+            float ph = hasSel ? 116f : 92f;
+            Rect bar = new Rect(16f, 16f, pw, ph);
+            MuseumGUIStyle.DrawPanelBox(bar);
+
+            float y = bar.y + 11f;
+            GUI.Label(new Rect(innerX, y, 185f, 26f), "ИНСТРУМЕНТЫ", MuseumGUIStyle.Title);
+
+            string statusText = dirty ? "• не сохранено" : "• сохранено";
+            Color oldCol = GUI.color;
+            GUI.color = dirty ? MuseumGUIStyle.WarnCoral : MuseumGUIStyle.BrassMid;
+            GUI.Label(new Rect(innerX + 185f, y + 2f, innerW - 185f, 22f), title + "   " + statusText, MuseumGUIStyle.SmallRightBold);
+            GUI.color = oldCol;
+
+            y += 28f;
+            MuseumGUIStyle.DrawDivider(innerX, y, innerW);
+            y += 8f;
+
+            DrawToolbarButtons(innerX, y, innerW);
+            y += 38f;
+
+            if (hasSel)
+            {
+                string selLine = "Выбрано: " + Describe(selected) + (IsMovable(selected) ? "" : "  (часть комнаты)");
+                GUI.color = MuseumGUIStyle.BrassBright;
+                GUI.Label(new Rect(innerX, y, innerW, 22f), selLine, MuseumGUIStyle.Small);
+                GUI.color = Color.white;
+            }
             return;
         }
 
-        string hints =
-            "ЛКМ — выбрать объект; держать ЛКМ — перетащить\n" +
-            "G — взять и носить (ЛКМ — поставить, ПКМ — отмена)\n" +
-            "Q / E — повернуть     R / F — выше / ниже\n" +
-            "Z / X — уменьшить / увеличить  (Shift — точнее)\n" +
-            "Delete — удалить\n" +
-            "Tab — каталог (предметы, комнаты)\n" +
-            "Ctrl+S — сохранить     F5 — отменить несохранённое\n" +
-            "H — свернуть это окно     F2 — выйти из режима";
+        // Развёрнутая панель инструментов со справочником горячих клавиш
+        string selText = selected == null
+            ? "Выбранного объекта нет — наведите прицел и нажмите ЛКМ"
+            : "Выбрано: " + Describe(selected) + (IsMovable(selected) ? "   (можно двигать, крутить, масштабировать)" : "\nЧасть модели комнаты — перемещать и удалять нельзя");
+        float selH = MuseumGUIStyle.Small.CalcHeight(new GUIContent(selText), innerW - 24f) + 18f;
+        float hotkeysH = 8f + 27f * 7 + 8f;
+        float panelH = 12f + 28f + 10f + 36f + 10f + hotkeysH + 10f + selH + 14f;
 
-        string sel = selected == null ? "Выбранного объекта нет" : "Выбрано: " + Describe(selected) + (IsMovable(selected) ? "" : "\n(часть модели комнаты, двигать нельзя)");
+        Rect panel = new Rect(16f, 16f, pw, panelH);
+        MuseumGUIStyle.DrawPanelBox(panel);
 
-        Rect panel = new Rect(16f, 16f, pw, 0f);
-        float hHints = smallStyle.CalcHeight(new GUIContent(hints), panel.width - 32f);
-        float hSel = labelStyle.CalcHeight(new GUIContent(sel), panel.width - 32f);
-        panel.height = 14f + 30f + 28f + (dirty ? 28f : 0f) + hHints + 10f + hSel + 14f;
+        float py = panel.y + 12f;
+        GUI.Label(new Rect(innerX, py, 260f, 26f), "ПАНЕЛЬ ИНСТРУМЕНТОВ", MuseumGUIStyle.Title);
 
-        GUI.color = new Color(0f, 0f, 0f, 0.72f);
-        GUI.DrawTexture(panel, white);
+        Color old = GUI.color;
+        GUI.color = dirty ? MuseumGUIStyle.WarnCoral : MuseumGUIStyle.BrassMid;
+        GUI.Label(new Rect(innerX + 260f, py + 2f, innerW - 260f, 22f), title + (dirty ? "  • не сохранено" : "  • сохранено"), MuseumGUIStyle.SmallRightBold);
+        GUI.color = old;
+
+        py += 28f;
+        MuseumGUIStyle.DrawDivider(innerX, py, innerW);
+        py += 8f;
+
+        DrawToolbarButtons(innerX, py, innerW);
+        py += 40f;
+
+        // Врезная карточка горячих клавиш
+        Rect keysCard = new Rect(innerX, py, innerW, hotkeysH);
+        MuseumGUIStyle.DrawCardBox(keysCard);
+        float ky = keysCard.y + 9f;
+        float kx = keysCard.x + 12f;
+        float kw = keysCard.width - 24f;
+        DrawHotkeyRow(ref ky, kx, kw, "ЛКМ", "Выбрать объект; удерживать ЛКМ — перетащить");
+        DrawHotkeyRow(ref ky, kx, kw, "G", "Взять и носить (ЛКМ — поставить, ПКМ — отмена)");
+        DrawHotkeyRow(ref ky, kx, kw, "Q / E", "Повернуть объект вокруг оси (Shift — точнее)");
+        DrawHotkeyRow(ref ky, kx, kw, "R / F", "Поднять выше / опустить ниже (Shift — точнее)");
+        DrawHotkeyRow(ref ky, kx, kw, "Z / X", "Уменьшить / увеличить масштаб (Shift — точнее)");
+        DrawHotkeyRow(ref ky, kx, kw, "Delete", "Удалить выбранный предмет (F5 вернёт до сохранения)");
+        DrawHotkeyRow(ref ky, kx, kw, "Tab / H", "Каталог предметов и комнат / свернуть справку");
+
+        py += hotkeysH + 10f;
+
+        // Врезная карточка статуса выбранного объекта
+        Rect selCard = new Rect(innerX, py, innerW, selH);
+        MuseumGUIStyle.DrawCardBox(selCard);
+        GUI.color = selected != null ? MuseumGUIStyle.BrassBright : MuseumGUIStyle.MutedText;
+        GUI.Label(new Rect(selCard.x + 12f, selCard.y + 8f, selCard.width - 24f, selH - 14f), selText, MuseumGUIStyle.Small);
         GUI.color = Color.white;
-
-        float y = panel.y + 12f;
-        GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 30f), "РЕДАКТИРОВАНИЕ", boldStyle);
-        y += 30f;
-        GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 28f), title, labelStyle);
-        y += 28f;
-        if (dirty)
-        {
-            GUI.color = new Color(1f, 0.5f, 0.45f);
-            GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 28f), "есть несохранённые изменения", labelStyle);
-            GUI.color = Color.white;
-            y += 28f;
-        }
-        GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, hHints), hints, smallStyle);
-        y += hHints + 10f;
-        GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, hSel), sel, labelStyle);
     }
 
     void DrawLogin(float w, float h, Texture2D white)
     {
-        Rect r = new Rect(w / 2f - 230f, h / 2f - 130f, 460f, 260f);
-        GUI.color = new Color(0f, 0f, 0f, 0.9f);
-        GUI.DrawTexture(r, white);
+        // Тёплое затемнение фона
+        GUI.color = new Color(0.05f, 0.03f, 0.015f, 0.62f);
+        GUI.DrawTexture(new Rect(0f, 0f, w, h), white);
         GUI.color = Color.white;
 
-        GUI.Label(new Rect(r.x + 24f, r.y + 18f, r.width - 48f, 34f), "Вход менеджера", boldStyle);
-        GUI.Label(new Rect(r.x + 24f, r.y + 56f, r.width - 48f, 30f), "Пароль:", labelStyle);
+        Rect r = new Rect(w / 2f - 235f, h / 2f - 142f, 470f, 284f);
+        MuseumGUIStyle.DrawPanelBox(r);
+
+        GUI.Label(new Rect(r.x + 24f, r.y + 20f, r.width - 48f, 32f), "ВХОД МЕНЕДЖЕРА", MuseumGUIStyle.Title);
+        MuseumGUIStyle.DrawDivider(r.x + 24f, r.y + 56f, r.width - 48f);
+        GUI.Label(new Rect(r.x + 24f, r.y + 68f, r.width - 48f, 26f), "Пароль доступа к редактированию:", MuseumGUIStyle.Label);
 
         Event e = Event.current;
         if (e.type == EventType.KeyDown)
@@ -585,7 +665,7 @@ public partial class RoomEditor : MonoBehaviour
         }
 
         GUI.SetNextControlName("pw");
-        password = GUI.PasswordField(new Rect(r.x + 24f, r.y + 90f, r.width - 48f, 40f), password, '*', fieldStyle);
+        password = GUI.PasswordField(new Rect(r.x + 24f, r.y + 102f, r.width - 48f, 42f), password, '*', MuseumGUIStyle.Field);
         if (focusPassword && e.type == EventType.Repaint)
         {
             GUI.FocusControl("pw");
@@ -594,12 +674,12 @@ public partial class RoomEditor : MonoBehaviour
 
         if (!string.IsNullOrEmpty(loginError))
         {
-            GUI.color = new Color(1f, 0.5f, 0.45f);
-            GUI.Label(new Rect(r.x + 24f, r.y + 138f, r.width - 48f, 28f), loginError, labelStyle);
+            GUI.color = MuseumGUIStyle.WarnCoral;
+            GUI.Label(new Rect(r.x + 24f, r.y + 152f, r.width - 48f, 26f), loginError, MuseumGUIStyle.Label);
             GUI.color = Color.white;
         }
 
-        if (GUI.Button(new Rect(r.x + 24f, r.y + 190f, 190f, 44f), "Войти", buttonStyle)) TryLogin();
-        if (GUI.Button(new Rect(r.x + r.width - 214f, r.y + 190f, 190f, 44f), "Отмена", buttonStyle)) CloseLogin();
+        if (GUI.Button(new Rect(r.x + 24f, r.y + 208f, 200f, 46f), "Войти", MuseumGUIStyle.PrimaryButton)) TryLogin();
+        if (GUI.Button(new Rect(r.x + r.width - 224f, r.y + 208f, 200f, 46f), "Отмена", MuseumGUIStyle.Button)) CloseLogin();
     }
 }

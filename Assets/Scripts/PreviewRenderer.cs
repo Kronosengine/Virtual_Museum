@@ -24,16 +24,16 @@ public class PreviewRenderer : MonoBehaviour
         cam = camGo.AddComponent<Camera>();
         cam.enabled = false;                                 // снимаем вручную, на экран эта камера не выводится
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.20f, 0.21f, 0.25f, 1f);
+        cam.backgroundColor = new Color(0.15f, 0.095f, 0.065f, 1f);
         cam.cullingMask = 1 << PreviewLayer;
         cam.fieldOfView = 28f;
         cam.nearClipPlane = 0.02f;
 
-        MakeLight(Quaternion.Euler(45f, -35f, 0f), 1.0f);
-        MakeLight(Quaternion.Euler(25f, 145f, 0f), 0.45f);
+        MakeLight(Quaternion.Euler(45f, -35f, 0f), 1.05f, new Color(1f, 0.96f, 0.89f));
+        MakeLight(Quaternion.Euler(25f, 145f, 0f), 0.45f, new Color(0.95f, 0.88f, 0.78f));
     }
 
-    void MakeLight(Quaternion rot, float intensity)
+    void MakeLight(Quaternion rot, float intensity, Color color)
     {
         GameObject go = new GameObject("PreviewLight");
         go.transform.SetParent(transform, false);
@@ -41,6 +41,7 @@ public class PreviewRenderer : MonoBehaviour
         Light l = go.AddComponent<Light>();
         l.type = LightType.Directional;
         l.intensity = intensity;
+        l.color = color;
         l.shadows = LightShadows.None;
         l.cullingMask = 1 << PreviewLayer;   // светит только на предметы превью
     }
