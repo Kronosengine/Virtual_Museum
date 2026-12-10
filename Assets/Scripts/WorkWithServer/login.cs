@@ -1,6 +1,5 @@
 using Newtonsoft.Json;
 using System;
-using System.Collections.Generic;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
@@ -9,26 +8,26 @@ using UnityEngine;
 using UnityEngine.UI;
 public class Login : MonoBehaviour
 {
-    public TMP_InputField username;
-    public TMP_InputField password;
-    public UnityEngine.UI.Button eye;
-    public UnityEngine.UI.Button login;
-    public UnityEngine.UI.Button registration;
-    public UnityEngine.UI.Button rewritePass;
-    public TextMeshProUGUI usernameError;
-    public TextMeshProUGUI passwordError;
-    public GameObject windowLogin;
-    public GameObject windowRegister;
-    public GameObject windowForgot;
-    private readonly HttpClient _http = AppConfig.Http;
-    private readonly Dictionary<string, string> parseResult = new Dictionary<string, string>
+    [SerializeField] private TMP_InputField username;
+    [SerializeField] private TMP_InputField password;
+    [SerializeField] private UnityEngine.UI.Button eye;
+    [SerializeField] private UnityEngine.UI.Button login;
+    [SerializeField] private UnityEngine.UI.Button registration;
+    [SerializeField] private UnityEngine.UI.Button rewritePass;
+    [SerializeField] private TextMeshProUGUI usernameError;
+    [SerializeField] private TextMeshProUGUI passwordError;
+    [SerializeField] private GameObject windowLogin;
+    [SerializeField] private GameObject windowRegister;
+    [SerializeField] private GameObject windowForgot;
+    [SerializeField] private Button tools;
+    [SerializeField] private Sprite accImage;
+    [SerializeField] private Button openLogin;
+    private readonly string[] returns =
     {
-        {"server error", "Ошибка сервера" },
-        {"username or password are required", "Заполните все поля"},
-        {"the application is under review", "Заявка на рассмотрении" },
-        {"the application has been rejected", "Заявка не подтверждена" },
-        {"user not found", "Пользователь не найден" },
-        {"empty text", "Заполните это поле" }
+        "Заполните это поле",
+        "Ошибка сервера",
+        "Неверный формат почты",
+        "Пользователь уже существует"
     };
     private void ClearAll()
     {
@@ -37,46 +36,35 @@ public class Login : MonoBehaviour
         usernameError.text = "";
         passwordError.text = "";
     }
-    private bool isVisible = false;
-
     private void OnLoginClick()
     {
         _ = LoginClick();
     }
     private void OnRegClick()
     {
-        ClearAll();
-        windowLogin.SetActive(false);
+        OnDisableWindow();
         windowRegister.SetActive(true);
     }
     private void OnForgotClick()
     {
-        ClearAll();
-        windowLogin.SetActive(false);
+        OnDisableWindow();
         windowForgot.SetActive(true);
     }
     private void OnEnable()
     {
+        login.onClick.RemoveAllListeners();
+        registration.onClick.RemoveAllListeners();
+        rewritePass.onClick.RemoveAllListeners();
         login.onClick.AddListener(OnLoginClick);
-        eye.onClick.AddListener(EyeButtonClick);
         registration.onClick.AddListener(OnRegClick);
         rewritePass.onClick.AddListener(OnForgotClick);
     }
-    private void EyeButtonClick()
+    private void OnDisableWindow()
     {
-        isVisible = !isVisible;
-        password.contentType = isVisible
-            ? TMP_InputField.ContentType.Standard
-            : TMP_InputField.ContentType.Password;
-        password.ForceLabelUpdate();
-    }
-    private void OnDisable()
-    {
-        login.onClick.RemoveListener(OnLoginClick);
-        eye.onClick.RemoveListener(EyeButtonClick);
-        registration.onClick.RemoveListener(OnRegClick);
-        rewritePass.onClick.RemoveListener(OnForgotClick);
-
+        ClearAll();
+        CloseOrOpenPass.Instance?.ButtonParentClose(eye);
+        ShowNotification.Instance?.Hide();
+        windowLogin.SetActive(false);
     }
     private async Task LoginClick()
     {
@@ -85,12 +73,12 @@ public class Login : MonoBehaviour
         bool textIsEmpty = false;
         if (username.text.Trim() == "")
         {
-            usernameError.text = parseResult["empty text"];
+            usernameError.text = returns[0];
             textIsEmpty = true;
         }
         if (password.text.Trim() == "")
         {
-            passwordError.text = parseResult["empty text"];
+            passwordError.text = returns[0];
             textIsEmpty = true;
         }
         if (textIsEmpty) { return; }
@@ -101,25 +89,38 @@ public class Login : MonoBehaviour
 
             if (!answer.ok)
             {
-                string key = answer.res?.ToString();
-                if (key != null && parseResult.TryGetValue(key, out string errorMessage))
+                string err = answer.res?.ToString();
+                if (err == "Неверный формат почты" || err == "Пользователь уже существует")
                 {
-                    usernameError.text = errorMessage;
+                    usernameError.text = err;
                 }
                 else
                 {
-                    Debug.Log("unknown key");
+                    await ShowNotification.Instance?.Show(err);
                 }
                 return;
             }
             var data = answer.res;
             Data.Token = data?["token"]?.ToString();
-            Data.Status = data?["status"]?.ToString();
+            if (data?["status"]?.ToString() == "moderator")
+            {
+                Data.Status = UserStatus.Moderator;
+            }
+            else
+            {
+                Data.Status = UserStatus.Admin;
+            }
+            if (Data.Status == UserStatus.Moderator)
+            {
+                tools.gameObject.SetActive(true);
+            }
+            openLogin.GetComponent<Image>().sprite = accImage;
+            OnDisableWindow();
         }
         catch (Exception ex)
         {
-            Debug.Log($"status: 500, {ex.Message}");
-            usernameError.text = parseResult["server error"];
+            Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
+            await ShowNotification.Instance?.Show(returns[1]);
         }
         finally
         {
@@ -131,12 +132,7 @@ public class Login : MonoBehaviour
     }
     private async Task<AuthResponse> AskServer(string usernameTxt, string passwordTxt)
     {
-        LoginData loginData = new LoginData() { username = usernameTxt, password = passwordTxt };
-        string json = JsonConvert.SerializeObject(loginData);
-        using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        using var response = await _http.PostAsync($"{AppConfig.URL}/login", content);
-        string rawBody = await response.Content.ReadAsStringAsync();
-        AuthResponse data = JsonConvert.DeserializeObject<AuthResponse>(rawBody);
-        return data;
+        LoginData loginData = new LoginData() { email = usernameTxt, password = passwordTxt };
+        return await GetResponse.FullResponse<LoginData, AuthResponse>("login", loginData);
     }
 }
