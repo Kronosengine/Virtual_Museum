@@ -1,7 +1,5 @@
 using Newtonsoft.Json;
 using System;
-using System.Collections;
-using System.Collections.Generic;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
@@ -10,30 +8,29 @@ using UnityEngine;
 
 public class Registration : MonoBehaviour
 {
-    public TMP_InputField name;
-    public TMP_InputField username;
-    public TMP_InputField password;
-    public TextMeshProUGUI status;
-    public UnityEngine.UI.Button eye;
-    public UnityEngine.UI.Button onLogin;
-    public UnityEngine.UI.Button registration;
-    public TextMeshProUGUI nameError;
-    public TextMeshProUGUI usernameError;
-    public TextMeshProUGUI passwordError;
-    public GameObject windowLogin;
-    public GameObject windowRegister;
-    private readonly HttpClient _http = AppConfig.Http;
-    private readonly Dictionary<string, string> parseResult = new Dictionary<string, string>
+    [SerializeField] private TMP_InputField name;
+    [SerializeField] private TMP_InputField email;
+    [SerializeField] private TMP_InputField password;
+    [SerializeField] private TextMeshProUGUI status;
+    [SerializeField] private UnityEngine.UI.Button eye;
+    [SerializeField] private UnityEngine.UI.Button onLogin;
+    [SerializeField] private UnityEngine.UI.Button registration;
+    [SerializeField] private TextMeshProUGUI nameError;
+    [SerializeField] private TextMeshProUGUI usernameError;
+    [SerializeField] private TextMeshProUGUI passwordError;
+    [SerializeField] private GameObject windowLogin;
+    [SerializeField] private GameObject windowRegister;
+    [SerializeField] private GameObject windowCode;
+    private readonly string[] returns =
     {
-        {"server error", "Ошибка сервера" },
-        {"username or password are required", "Заполните все поля"},
-        {"the user already exists", "Пользователь уже существует" },
-        {"empty text", "Заполните это поле" }
+        "Заполните это поле",
+        "Ошибка сервера",
+        "Неверный формат почты",
+        "Пользователь уже существует"
     };
-    private bool isVisible = false;
     private void ClearAll()
     {
-        username.text = "";
+        email.text = "";
         password.text = "";
         name.text = "";
         nameError.text = "";
@@ -44,31 +41,24 @@ public class Registration : MonoBehaviour
     {
         _ = RegistrationClick();
     }
-    private void EyeButtonClick()
-    {
-        isVisible = !isVisible;
-        password.contentType = isVisible
-            ? TMP_InputField.ContentType.Standard
-            : TMP_InputField.ContentType.Password;
-        password.ForceLabelUpdate();
-    }
     private void OnLoginClick()
     {
-        ClearAll();
-        windowRegister.SetActive(false);
+        OnDisableWindow();
         windowLogin.SetActive(true);
     }
     private void OnEnable()
     {
+        registration.onClick.RemoveAllListeners();
+        onLogin.onClick.RemoveAllListeners();
         registration.onClick.AddListener(OnRegistrationClick);
         onLogin.onClick.AddListener(OnLoginClick);
-        eye.onClick.AddListener(EyeButtonClick);
     }
-    private void OnDisable()
+    private void OnDisableWindow()
     {
-        registration.onClick.RemoveListener(OnRegistrationClick);
-        onLogin.onClick.RemoveListener(OnLoginClick);
-        eye.onClick.RemoveListener(EyeButtonClick);
+        ClearAll();
+        CloseOrOpenPass.Instance?.ButtonParentClose(eye);
+        ShowNotification.Instance?.Hide();
+        windowRegister.SetActive(false);
     }
     private async Task RegistrationClick()
     {
@@ -78,17 +68,17 @@ public class Registration : MonoBehaviour
         passwordError.text = "";
         if (name.text.Trim() == "")
         {
-            nameError.text = parseResult["empty text"];
+            nameError.text = returns[0];
             textIsEmpty = true;
         }
-        if (username.text.Trim() == "")
+        if (email.text.Trim() == "")
         {
-            usernameError.text = parseResult["empty text"];
+            usernameError.text = returns[0];
             textIsEmpty = true;
         }
         if (password.text.Trim() == "")
         {
-            passwordError.text = parseResult["empty text"];
+            passwordError.text = returns[0];
             textIsEmpty = true;
         }
         if (textIsEmpty) { return; }
@@ -96,26 +86,34 @@ public class Registration : MonoBehaviour
         try
         {
             RegistrationResponse response = await AskServer();
-            if (response.ok)
+            if (!response.ok)
             {
-                OnLoginClick();
+                if (response.res == "Неверный формат почты" || response.res == "Пользователь уже существует")
+                {
+                    usernameError.text = response.res;
+                }
+                await ShowNotification.Instance?.Show(response.res);
+                return;
+            }
+            OnDisableWindow();
+            Data.Token = response.res;
+            Data.IsNotEndRegistration = true;
+            if (status.text == "moderator")
+            {
+                Data.NeedStatus = UserStatus.Moderator;
             }
             else
             {
-                if (response.res == "the user already exists")
-                {
-                    usernameError.text = parseResult[response.res];
-                }
-                else
-                {
-                    nameError.text = parseResult[response.res];
-                }
+                Data.NeedStatus = UserStatus.Admin;
             }
+            Data.From = WindowFrom.Registration;
+            windowCode.SetActive(true);
+            ConfirmationEmail.Instance?.StartTimer(120);
         }
         catch (Exception ex)
         {
-            Debug.Log($"status: 500, {ex.Message}");
-            usernameError.text = parseResult["server error"];
+            Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
+            await ShowNotification.Instance?.Show(returns[1]);
         }
         finally
         {
@@ -128,14 +126,9 @@ public class Registration : MonoBehaviour
     private async Task<RegistrationResponse> AskServer()
     {
         RegistrationData regData = new RegistrationData() { name = name.text, 
-                                                        username = username.text, 
+                                                        email = email.text, 
                                                         password = password.text, 
                                                         status = status.text.Replace("Модератор", "moderator").Replace("Админ", "admin") };
-        string json = JsonConvert.SerializeObject(regData);
-        using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        using var response = await _http.PostAsync($"{AppConfig.URL}/registration", content);
-        string rawBody = await response.Content.ReadAsStringAsync();
-        RegistrationResponse data = JsonConvert.DeserializeObject<RegistrationResponse>(rawBody);
-        return data;
+        return await GetResponse.FullResponse<RegistrationData, RegistrationResponse>("registration", regData);
     }
 }

@@ -9,74 +9,66 @@ using UnityEngine;
 
 public class Forgot : MonoBehaviour
 {
-    public TMP_InputField username;
+    public TMP_InputField email;
     public TMP_InputField password;
-    public UnityEngine.UI.Button eye;
     public UnityEngine.UI.Button onLogin;
     public UnityEngine.UI.Button rewritePass;
-    public TextMeshProUGUI usernameError;
+    public UnityEngine.UI.Button eye;
+    public TextMeshProUGUI emailError;
     public TextMeshProUGUI passwordError;
     public GameObject windowLogin;
     public GameObject windowForgot;
-    private readonly HttpClient _http = AppConfig.Http;
-    private readonly Dictionary<string, string> parseResult = new Dictionary<string, string>
+    public GameObject windowCode;
+    private readonly string[] returns =
     {
-        {"server error", "Ошибка сервера" },
-        {"username or password are required", "Заполните все поля"},
-        {"the user does not exist", "Пользователь с таким именем не существует" },
-        {"empty text", "Заполните это поле" }
+        "Заполните это поле",
+        "Ошибка сервера",
+        "Неверный формат почты",
+        "Пользователь не найден"
     };
-    private bool isVisible = false;
     private void ClearAll()
     {
-        username.text = "";
+        email.text = "";
         password.text = "";
-        usernameError.text = "";
+        emailError.text = "";
         passwordError.text = "";
     }
     private void OnForgotClick()
     {
         _ = ForgotClick();
     }
-    private void EyeButtonClick()
-    {
-        isVisible = !isVisible;
-        password.contentType = isVisible
-            ? TMP_InputField.ContentType.Standard
-            : TMP_InputField.ContentType.Password;
-        password.ForceLabelUpdate();
-    }
     private void OnLoginClick()
     {
-        ClearAll();
-        windowForgot.SetActive(false);
+        OnDisableWindow();
         windowLogin.SetActive(true);
     }
     private void OnEnable()
     {
+        rewritePass.onClick.RemoveAllListeners();
+        onLogin.onClick.RemoveAllListeners();
         rewritePass.onClick.AddListener(OnForgotClick);
         onLogin.onClick.AddListener(OnLoginClick);
-        eye.onClick.AddListener(EyeButtonClick);
     }
-    private void OnDisable()
+    private void OnDisableWindow()
     {
-        rewritePass.onClick.RemoveListener(OnForgotClick);
-        onLogin.onClick.RemoveListener(OnLoginClick);
-        eye.onClick.RemoveListener(EyeButtonClick);
+        ClearAll();
+        CloseOrOpenPass.Instance?.ButtonParentClose(eye);
+        ShowNotification.Instance?.Hide();
+        windowForgot.SetActive(false);
     }
     private async Task ForgotClick()
     {
         bool textIsEmpty = false;
-        usernameError.text = "";
+        emailError.text = "";
         passwordError.text = "";
-        if (username.text.Trim() == "")
+        if (email.text.Trim() == "")
         {
-            usernameError.text = parseResult["empty text"];
+            emailError.text = returns[0];
             textIsEmpty = true;
         }
         if (password.text.Trim() == "")
         {
-            passwordError.text = parseResult["empty text"];
+            passwordError.text = returns[0];
             textIsEmpty = true;
         }
         if (textIsEmpty) { return; }
@@ -86,17 +78,30 @@ public class Forgot : MonoBehaviour
             ForgotResponse response = await AskServer();
             if (response.ok)
             {
-                OnLoginClick();
+                OnDisableWindow();
+                Data.Token = response.res;
+                Data.IsNotEndRegistration = true;
+                Data.From = WindowFrom.Login;
+                windowCode.SetActive(true);
+                ConfirmationEmail.Instance?.StartTimer(120);
+
             }
             else
             {
-                usernameError.text = parseResult[response.res];
+                if (response.res == "Неверный формат почты" || response.res == "Пользователь не найден")
+                {
+                    emailError.text = response.res;
+                }
+                else
+                {
+                    await ShowNotification.Instance?.Show(response.res);
+                }
             }
         }
         catch (Exception ex)
         {
-            Debug.Log($"status: 500, {ex.Message}");
-            usernameError.text = parseResult["server error"];
+            Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
+            await ShowNotification.Instance?.Show(returns[1]);
         }
         finally
         {
@@ -110,14 +115,9 @@ public class Forgot : MonoBehaviour
     {
         ForgotData forgotData = new ForgotData()
         {
-            username = username.text,
+            email = email.text,
             password = password.text,
         };
-        string json = JsonConvert.SerializeObject(forgotData);
-        using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        using var response = await _http.PostAsync($"{AppConfig.URL}/rewritePass", content);
-        string rawBody = await response.Content.ReadAsStringAsync();
-        ForgotResponse data = JsonConvert.DeserializeObject<ForgotResponse>(rawBody);
-        return data;
+        return await GetResponse.FullResponse<ForgotData, ForgotResponse>("updatePassword", forgotData);
     }
 }

@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class LoginData
 {
-    public string username
+    public string email
     {
         get; set;
     }
