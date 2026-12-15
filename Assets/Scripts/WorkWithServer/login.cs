@@ -1,7 +1,4 @@
-using Newtonsoft.Json;
 using System;
-using System.Net.Http;
-using System.Text;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -101,20 +98,14 @@ public class Login : MonoBehaviour
                 return;
             }
             var data = answer.res;
-            Data.Token = data?["token"]?.ToString();
-            if (data?["status"]?.ToString() == "moderator")
-            {
-                Data.Status = UserStatus.Moderator;
-            }
-            else
-            {
-                Data.Status = UserStatus.Admin;
-            }
-            if (Data.Status == UserStatus.Moderator)
+            GetUserData.UserData = data;
+            if (data.status == "moderator")
             {
                 tools.gameObject.SetActive(true);
             }
+            Data.Token = null;
             openLogin.GetComponent<Image>().sprite = accImage;
+            Data.IsInAccount = true;
             OnDisableWindow();
         }
         catch (Exception ex)

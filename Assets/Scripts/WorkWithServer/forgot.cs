@@ -9,16 +9,16 @@ using UnityEngine;
 
 public class Forgot : MonoBehaviour
 {
-    public TMP_InputField email;
-    public TMP_InputField password;
-    public UnityEngine.UI.Button onLogin;
-    public UnityEngine.UI.Button rewritePass;
-    public UnityEngine.UI.Button eye;
-    public TextMeshProUGUI emailError;
-    public TextMeshProUGUI passwordError;
-    public GameObject windowLogin;
-    public GameObject windowForgot;
-    public GameObject windowCode;
+    [SerializeField] private TMP_InputField email;
+    [SerializeField] private TMP_InputField password;
+    [SerializeField] private UnityEngine.UI.Button onLogin;
+    [SerializeField] private UnityEngine.UI.Button rewritePass;
+    [SerializeField] private UnityEngine.UI.Button eye;
+    [SerializeField] private TextMeshProUGUI emailError;
+    [SerializeField] private TextMeshProUGUI passwordError;
+    [SerializeField] private GameObject windowLogin;
+    [SerializeField] private GameObject windowForgot;
+    [SerializeField] private GameObject windowCode;
     private readonly string[] returns =
     {
         "Заполните это поле",

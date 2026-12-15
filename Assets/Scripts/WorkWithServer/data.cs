@@ -15,4 +15,5 @@ public static class Data
     public static bool IsNotEndRegistration { get; set; } = false;
     public static UserStatus NeedStatus { get; set; } = UserStatus.Moderator;
     public static WindowFrom From { get; set; } = WindowFrom.Login;
+    public static bool IsInAccount { get; set; } = false;
 }

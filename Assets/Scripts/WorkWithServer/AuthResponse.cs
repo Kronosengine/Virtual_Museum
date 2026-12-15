@@ -4,6 +4,6 @@ using Newtonsoft.Json.Linq;
 [Serializable]
 public class AuthResponse
 {
-    public bool ok;
-    public JToken res;
+    public bool ok { get; set; }
+    public User res { get; set; }
 }
