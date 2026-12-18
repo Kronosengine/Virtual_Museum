@@ -113,28 +113,28 @@ public class ConfirmationEmail : MonoBehaviour
         TokenData tokenData = new TokenData();
         GetResponse.EmptyResponse("deleteWaiting", tokenData);
     }
-    private async Task<ConfirmationEmailResponse> ResendCode()
+    private async Task<StandartResponse> ResendCode()
     {
         TokenData tokenData = new TokenData();
-        return await GetResponse.FullResponse<TokenData, ConfirmationEmailResponse>("updateCode", tokenData);
+        return await GetResponse.FullResponse<TokenData, StandartResponse>("updateCode", tokenData);
     }
-    private async Task<ConfirmationEmailResponse> CheckCodeIfFromRegistration()
+    private async Task<StandartResponse> CheckCodeIfFromRegistration()
     {
         ConfirmationEmailData emailData = new ConfirmationEmailData { code = code.text };
-        return await GetResponse.FullResponse<ConfirmationEmailData, ConfirmationEmailResponse>("registration/checkCode", emailData);
+        return await GetResponse.FullResponse<ConfirmationEmailData, StandartResponse>("registration/checkCode", emailData);
 
     }
-    private async Task<ConfirmationEmailResponse> CheckCodeIfFromLogin()
+    private async Task<StandartResponse> CheckCodeIfFromLogin()
     {
         UpdatePasswordData passwordData = new UpdatePasswordData { code = code.text };
-        return await GetResponse.FullResponse<UpdatePasswordData, ConfirmationEmailResponse>("registration/updatePassword", passwordData);
+        return await GetResponse.FullResponse<UpdatePasswordData, StandartResponse>("registration/updatePassword", passwordData);
     }
     private async Task ResendClick()
     {
         resend.interactable = false;
         try
         {
-            ConfirmationEmailResponse result = await ResendCode();
+            StandartResponse result = await ResendCode();
             if (!result.ok)
             {
                 await ShowNotification.Instance?.Show(result.res);
@@ -171,7 +171,7 @@ public class ConfirmationEmail : MonoBehaviour
         resume.interactable = false;
         try
         {
-            ConfirmationEmailResponse result = Data.From == WindowFrom.Registration
+            StandartResponse result = Data.From == WindowFrom.Registration
                 ? await CheckCodeIfFromRegistration()
                 : await CheckCodeIfFromLogin();
             if (!result.ok)

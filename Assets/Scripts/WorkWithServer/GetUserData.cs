@@ -4,5 +4,5 @@ using UnityEngine;
 
 public static class GetUserData
 {
-    public static User UserData { get; set; }
+    public static User UserData { get; set; } = null;
 }

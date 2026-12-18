@@ -75,7 +75,7 @@ public class Forgot : MonoBehaviour
         rewritePass.interactable = false;
         try
         {
-            ForgotResponse response = await AskServer();
+            StandartResponse response = await AskServer();
             if (response.ok)
             {
                 OnDisableWindow();
@@ -111,13 +111,13 @@ public class Forgot : MonoBehaviour
             }
         }
     }
-    private async Task<ForgotResponse> AskServer()
+    private async Task<StandartResponse> AskServer()
     {
         ForgotData forgotData = new ForgotData()
         {
             email = email.text,
             password = password.text,
         };
-        return await GetResponse.FullResponse<ForgotData, ForgotResponse>("updatePassword", forgotData);
+        return await GetResponse.FullResponse<ForgotData, StandartResponse>("updatePassword", forgotData);
     }
 }

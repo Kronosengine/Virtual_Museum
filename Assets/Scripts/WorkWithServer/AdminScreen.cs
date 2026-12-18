@@ -1,0 +1,455 @@
+using Newtonsoft.Json;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using TMPro;
+using Unity.Burst.Intrinsics;
+using Unity.VisualScripting;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class AdminScreen : MonoBehaviour
+{
+    [SerializeField] private TextMeshProUGUI nameInfo;
+    [SerializeField] private TextMeshProUGUI emailInfo;
+    [SerializeField] private GameObject userPrefab;
+    [SerializeField] private Transform usersPrefabsConteiner;
+    [SerializeField] private GameObject keysPrefab;
+    [SerializeField] private Transform keysPrefabsConteiner;
+    [SerializeField] private Button save;
+    [SerializeField] private Button ban;
+    [SerializeField] private GameObject adminScreen;
+    [SerializeField] private GameObject loginScreen;
+    [SerializeField] private Sprite activeCard;
+    [SerializeField] private Sprite passiveCard;
+    [SerializeField] private Sprite okSprite;
+    [SerializeField] private Sprite notSprite;
+    [SerializeField] private Button openEmail;
+    [SerializeField] private GameObject emailObject;
+    [SerializeField] private Transform onlyMessages;
+    [SerializeField] private GameObject emailPrefab;
+    [SerializeField] private GameObject emailInfoObject;
+    [SerializeField] private TextMeshProUGUI infoText;
+    [SerializeField] private Button infoYes;
+    [SerializeField] private Button infoNo;
+    [SerializeField] private Sprite mailActive;
+    [SerializeField] private Sprite mailPassive;
+    [SerializeField] private GameObject infoModerBlock;
+    [SerializeField] private Sprite banSprite;
+    [SerializeField] private Sprite notBanSprite;
+    [SerializeField] private Button closeAcc;
+    [SerializeField] private TextMeshProUGUI adminName;
+    [SerializeField] private TextMeshProUGUI adminEmail;
+    private bool isEmailOpen = false;
+    private ModeratorCard currentCard = null;
+    private MailCard currentMail = null;
+    private string[] keys;
+    private List<string> currentPermissions;
+    private ModeratorCard updatedCard = null;
+    private ModeratorCard isBanCard = null;
+    private void CloseWindow()
+    {
+        ShowNotification.Instance?.Hide();
+        adminScreen.SetActive(false);
+    }
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            CloseWindow();
+        }
+    }
+    private void CloseAcc()
+    {
+        CloseWindow();
+        GetUserData.UserData = null;
+        Data.IsInAccount = false;
+        loginScreen.SetActive(true);
+    }
+    private async void OpenEmailClick()
+    {
+        if (!isEmailOpen)
+        {
+            emailObject.SetActive(true);
+            openEmail.GetComponent<RectTransform>().localEulerAngles = new Vector3(0f, 0f, 0f);
+            isEmailOpen = true;
+            ClearEmailPanel();
+            await WriteEmails();
+        }
+        else
+        {
+            emailObject.SetActive(false);
+            openEmail.GetComponent<RectTransform>().localEulerAngles = new Vector3(0f, 0f, 180f);
+            isEmailOpen = false;
+        }
+    }
+    private void ClearEmailPanel()
+    {
+        ClearObject(onlyMessages);
+        infoText.text = "";
+        emailInfoObject.SetActive(false);
+    }
+    private async Task WriteEmails()
+    {
+        try
+        {
+            MessageResponse response = await GetAllEmail();
+            if (!response.ok)
+            {
+                if (response.err != null)
+                {
+                    await ShowNotification.Instance?.Show(response.err);
+                }
+                return;
+            }
+            if (response.res == null) { return; }
+            foreach (var element in response.res)
+            {
+                CreateMailCard(element);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+            await ShowNotification.Instance?.Show("Ошибка загрузки почты");
+        }
+    }
+    private void CreateMailCard(MessageData message)
+    {
+        GameObject newPrefab = Instantiate(emailPrefab, onlyMessages, false);
+        MailCard card = newPrefab.GetComponent<MailCard>();
+        card.CreateMail(message.id, message.name, message.email, message.message, message.created_at, message.type, message.need_permissions, mailPassive);
+        card.click += MailCard_Click;
+    }
+
+    private void MailCard_Click(MailCard arg1, string arg2)
+    {
+        if (currentMail == arg1)
+        {
+            if (currentMail != null)
+            {
+                currentMail.CurrentSprite = mailPassive;
+            }
+            currentMail = null;
+            emailInfoObject.SetActive(false);
+            infoText.text = "";
+        }
+        else
+        {
+            if (currentMail != null)
+            {
+                currentMail.CurrentSprite = mailPassive;
+            }
+            currentMail = arg1;
+            currentMail.CurrentSprite = mailActive;
+            infoText.text = arg2;
+            emailInfoObject.SetActive(true);
+        }
+    }
+
+    private async Task<MessageResponse> GetAllEmail()
+    {
+        return await GetResponse.GetServerResponse<MessageResponse>("getAllMail");
+    }
+    private void Start()
+    {
+        ButtonOnPanel.Instance.click += OpenWindowClick;
+        save.onClick.AddListener(OnUpdateClick);
+        openEmail.onClick.AddListener(OpenEmailClick);
+        infoNo.onClick.AddListener(InfoNoClick);
+        infoYes.onClick.AddListener(InfoYesClick);
+        ban.onClick.AddListener(OnBanClick);
+        closeAcc.onClick.AddListener(CloseAcc);
+    }
+    private void DestroyMessage()
+    {
+        Destroy(currentMail.gameObject);
+        currentMail = null;
+        infoText.text = "";
+        emailInfoObject.SetActive(false);
+    }
+    private async void InfoNoClick()
+    {
+        try
+        {
+            StandartResponse response = await InfoNo();
+            if (!response.ok)
+            {
+                await ShowNotification.Instance?.Show(response.res);
+                return;
+            }
+            DestroyMessage();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+            await ShowNotification.Instance?.Show("Ошибка сервера");
+        }
+    }
+    private async void OnBanClick()
+    {
+        try
+        {
+            isBanCard = currentCard;
+            ban.interactable = false;
+            StandartResponse response = await BanClickAsk();
+            if (!response.ok)
+            {
+                await ShowNotification.Instance?.Show(response.res);
+                return;
+            }
+            isBanCard.IsBlocked = !isBanCard.IsBlocked;
+            ban.GetComponent<Image>().sprite = isBanCard.IsBlocked ? notBanSprite : banSprite;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+            await ShowNotification.Instance?.Show("Ошибка сервера");
+        }
+        finally
+        {
+            isBanCard = null;
+            ban.interactable = true;
+        }
+    }
+    private async Task<StandartResponse> BanClickAsk()
+    {
+        BanData data = new BanData { email = currentCard.Email, isBan = !isBanCard.IsBlocked };
+        return await GetResponse.FullResponse<BanData, StandartResponse>("ban", data);
+    }
+    private async Task<StandartResponse> InfoNo()
+    {
+        Debug.Log(currentMail.Id.ToString() + "  " + currentMail.Type);
+        MessageSendData data = new MessageSendData { id = currentMail.Id, messType = currentMail.Type };
+        return await GetResponse.FullResponse<MessageSendData, StandartResponse>("notConfirm", data);
+    }
+    private async void InfoYesClick()
+    {
+        try
+        {
+            StandartResponse response = await InfoYes();
+            if (!response.ok)
+            {
+                await ShowNotification.Instance?.Show(response.res);
+                return;
+            }
+            DestroyMessage();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogException(ex);
+            await ShowNotification.Instance?.Show("Ошибка сервера");
+        }
+    }
+    private async Task<StandartResponse> InfoYes()
+    {
+        ConfirmData data = new ConfirmData { id = currentMail.Id, messType = currentMail.Type, permissions = currentMail.NeedPermissions };
+        return await GetResponse.FullResponse<ConfirmData, StandartResponse>("confirm", data);
+    }
+    private async void OpenWindowClick(bool open)
+    {
+        if (!open || GetUserData.UserData.status != "admin") { return; }
+        adminScreen.SetActive(true);
+        CloseInfo();
+        save.gameObject.SetActive(false);
+        ClearObject(obj: keysPrefabsConteiner);
+        emailObject.SetActive(false);
+        adminName.text = GetUserData.UserData.name;
+        adminEmail.text = GetUserData.UserData.email;
+        await LoadModers();
+        await CheckKeys();
+    }
+    private void ClearObject(Transform obj)
+    {
+        for (int i = obj.childCount - 1; i >= 0; i--)
+        {
+            Destroy(obj.GetChild(i).gameObject);
+        }
+    }
+    private async Task LoadModers()
+    {
+        try
+        {
+            ClearObject(usersPrefabsConteiner);
+            GetModersResponse response = await GetModers();
+            if (!response.ok)
+            {
+                if (response.err != null)
+                {
+                    await ShowNotification.Instance?.Show(response.err);
+                }
+                return;
+            } 
+            if (response.res == null) { return; }
+            foreach (var element in response.res)
+            {
+                CreateNewModerCards(element.email, element.name, element.permissions, element.is_blocked);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
+            await ShowNotification.Instance?.Show("Ошибка сервера");
+        }
+    }
+    private void CreateNewModerCards(string email, string name, string[] permissions, bool block)
+    {
+        GameObject newPrefab = Instantiate(userPrefab, usersPrefabsConteiner, false);
+        ModeratorCard card = newPrefab.GetComponent<ModeratorCard>();
+        card.CurrentSprite = passiveCard;
+        card.UpdateData(email, name, permissions, block);
+        card.click += Card_click;
+
+    }
+
+    private void Card_click(ModeratorCard obj)
+    {
+        if (currentCard == obj)
+        {
+            currentCard.CurrentSprite = passiveCard;
+            infoModerBlock.SetActive(false);
+            currentCard = null;
+            currentPermissions = null;
+            CloseInfo();
+            ClearObject(obj: keysPrefabsConteiner);
+        }
+        else
+        {
+            if (currentCard != null)
+            {
+                currentCard.CurrentSprite = passiveCard;
+            }
+            currentCard = obj;
+            obj.CurrentSprite = activeCard;
+            infoModerBlock.SetActive(true);
+            OpenInfo();
+            nameInfo.text = currentCard.Name;
+            emailInfo.text = currentCard.Email;
+            ban.GetComponent<Image>().sprite = currentCard.IsBlocked ? notBanSprite : banSprite;
+            currentPermissions = currentCard.Permissions.ToList();
+            ClearObject(obj: keysPrefabsConteiner);
+            CreateKeysContainer();
+        }
+    }
+    private void CreateKeysContainer()
+    {
+        foreach (var key in keys)
+        {
+            GameObject newPrefab = Instantiate(keysPrefab, keysPrefabsConteiner, false);
+            KeyPrefabCode keyView = newPrefab.GetComponent<KeyPrefabCode>();
+            keyView.Text = key;
+            keyView.SetData(key, okSprite);
+            if (currentPermissions != null)
+            {
+                if (currentPermissions.Contains(key))
+                {
+                    keyView.UpdateSprite(notSprite);
+                }
+                else
+                {
+                    keyView.UpdateSprite(okSprite);
+                }
+            }
+            keyView.click += KeyView_click;
+        }
+    }
+    private void KeyView_click(KeyPrefabCode obj)
+    {
+        if (updatedCard != null) { return; }
+        if (currentPermissions.Contains(obj.Text))
+        {
+            currentPermissions.Remove(obj.Text);
+            obj.UpdateSprite(okSprite);
+        }
+        else
+        {
+            currentPermissions.Add(obj.Text);
+            obj.UpdateSprite(notSprite);
+        }
+        if (currentPermissions != currentCard.Permissions.ToList())
+        {
+            save.gameObject.SetActive(true);
+        }
+        else
+        {
+            save.gameObject.SetActive(false);
+        }
+    }
+    private async Task CheckKeys()
+    {
+        try
+        {
+            PermissionsResponse response = await LoadAllKeys();
+            if (!response.ok)
+            {
+                if (response.res != null)
+                {
+                    await ShowNotification.Instance?.Show(response.res);
+                }
+                return;
+            }
+            keys = response.permission;
+        }
+        catch (Exception ex)
+        {
+            Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
+            await ShowNotification.Instance?.Show("Ошибка сервера");
+        }
+    }
+    private void OnUpdateClick()
+    {
+        _ = UpdateClick();
+    }
+    private async Task UpdateClick()
+    {
+        try
+        {
+            updatedCard = currentCard;
+            save.interactable = false;
+            StandartResponse response = await UpdatePermissions();
+            if (!response.ok)
+            {
+                await ShowNotification.Instance?.Show(response.res);
+            }
+            currentCard.Permissions = currentPermissions.ToArray();
+            await ShowNotification.Instance?.Show("Успешное обновление");
+        }
+        catch (Exception ex)
+        {
+            Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
+            await ShowNotification.Instance?.Show("Ошибка сервера");
+        }
+        finally
+        {
+            save.interactable = true;
+            updatedCard = null;
+        }
+    }
+    private async Task<PermissionsResponse> LoadAllKeys()
+    {
+        return await GetResponse.GetServerResponse<PermissionsResponse>("getAllKeys");
+    }
+    private void CloseInfo()
+    {
+        nameInfo.gameObject.SetActive(false);
+        emailInfo.gameObject.SetActive(false);
+        ban.gameObject.SetActive(false);
+    }
+    private void OpenInfo()
+    {
+        nameInfo.gameObject.SetActive(true);
+        emailInfo.gameObject.SetActive(true);
+        ban.gameObject.SetActive(true);
+    }
+    private async Task<GetModersResponse> GetModers()
+    {
+        return await GetResponse.GetServerResponse<GetModersResponse>("getModers");
+    }
+    private async Task<StandartResponse> UpdatePermissions()
+    {
+        UpdatePermissionsData data = new UpdatePermissionsData { email = currentCard.Email, permissions = currentPermissions.ToArray() };
+        return await GetResponse.FullResponse<UpdatePermissionsData, StandartResponse>("updatePermissions", data);
+    }
+}

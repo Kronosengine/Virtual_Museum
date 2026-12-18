@@ -21,4 +21,11 @@ public static class GetResponse
         TResponse data = JsonConvert.DeserializeObject<TResponse>(rawBody);
         return data;
     }
+    public static async Task<TResponse> GetServerResponse<TResponse>(string path)
+    {
+        using var response = await _http.GetAsync($"{AppConfig.URL}/{path}");
+        string rawBody = await response.Content.ReadAsStringAsync();
+        TResponse data = JsonConvert.DeserializeObject<TResponse>(rawBody);
+        return data;
+    }
 }

@@ -23,7 +23,6 @@ public class ButtonOnPanel : MonoBehaviour
     {
         if (Data.IsInAccount)
         {
-            moderScreen.SetActive(true);
             click?.Invoke(true);
         }
         else

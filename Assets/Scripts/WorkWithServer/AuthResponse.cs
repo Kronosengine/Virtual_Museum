@@ -5,5 +5,6 @@ using Newtonsoft.Json.Linq;
 public class AuthResponse
 {
     public bool ok { get; set; }
+    public string err { get; set; }
     public User res { get; set; }
 }

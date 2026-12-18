@@ -85,7 +85,7 @@ public class Registration : MonoBehaviour
         registration.interactable = false;
         try
         {
-            RegistrationResponse response = await AskServer();
+            StandartResponse response = await AskServer();
             if (!response.ok)
             {
                 if (response.res == "Неверный формат почты" || response.res == "Пользователь уже существует")
@@ -123,12 +123,12 @@ public class Registration : MonoBehaviour
             }
         }
     }
-    private async Task<RegistrationResponse> AskServer()
+    private async Task<StandartResponse> AskServer()
     {
         RegistrationData regData = new RegistrationData() { name = name.text, 
                                                         email = email.text, 
                                                         password = password.text, 
                                                         status = status.text.Replace("Модератор", "moderator").Replace("Админ", "admin") };
-        return await GetResponse.FullResponse<RegistrationData, RegistrationResponse>("registration", regData);
+        return await GetResponse.FullResponse<RegistrationData, StandartResponse>("registration", regData);
     }
 }

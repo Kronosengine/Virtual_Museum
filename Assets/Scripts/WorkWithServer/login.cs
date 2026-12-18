@@ -86,7 +86,7 @@ public class Login : MonoBehaviour
 
             if (!answer.ok)
             {
-                string err = answer.res?.ToString();
+                string err = answer.err?.ToString();
                 if (err == "Неверный формат почты" || err == "Пользователь уже существует")
                 {
                     usernameError.text = err;

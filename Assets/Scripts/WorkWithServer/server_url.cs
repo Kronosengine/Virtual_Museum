@@ -7,8 +7,8 @@ using UnityEngine;
 public static class AppConfig
 {
     private const string SERVER_LOCAL_URL = "http://127.0.0.1:3000";
-    private const string SERVER_URL = "";
-    private const string MODE = "test";
+    private const string SERVER_URL = "http://201.24.62.100:3000";
+    private const string MODE = "";
     public static string URL
     {
         get
