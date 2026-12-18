@@ -1,0 +1,13 @@
+{
+  "transforms": [
+    {
+      "mode": "sql",
+      "include": "src/**/*.sql",
+      "emitTemplate": "{{dir}}/{{name}}.queries.ts"
+    }
+  ],
+  "srcDir": "./src",
+  "db": {
+    "connectionString": "postgresql://postgres:postgres@127.0.0.1:5432/uniti_db"
+  }
+}
