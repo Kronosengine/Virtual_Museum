@@ -90,12 +90,13 @@ public class PreviewRenderer : MonoBehaviour
     {
         if (Has(key)) return;
 
-        GltfImport gltf = new GltfImport();
+        GltfImport gltf = null;
         GameObject go = null;
         bool ok = false;
         try
         {
-            ok = await gltf.Load(ContentStore.ToUri(modelRel));
+            gltf = await ModelStore.LoadGltf(modelRel);
+            ok = gltf != null;
             if (ok)
             {
                 go = new GameObject("PreviewModel");
@@ -113,7 +114,7 @@ public class PreviewRenderer : MonoBehaviour
         {
             failed.Add(key);
             if (go != null) Destroy(go);
-            gltf.Dispose();
+            if (gltf != null) gltf.Dispose();
             return;
         }
 

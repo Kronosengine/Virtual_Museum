@@ -356,14 +356,18 @@ public partial class RoomEditor : MonoBehaviour
 
     // ---------- сохранение ----------
 
-    void Save()
+    async void Save()
     {
         try
         {
             if (loader.SaveRoom())
             {
                 dirty = false;
-                ShowToast("Сохранено");
+                ShowToast("Сохранено, отправляю на сервер...");
+                bool sent = loader.LastPush != null && await loader.LastPush;
+                ShowToast(sent
+                    ? "Сохранено и отправлено на сервер"
+                    : "Сохранено локально, на сервер отправить не удалось. Повторится при следующей синхронизации");
             }
             else ShowToast("Не удалось сохранить комнату");
         }

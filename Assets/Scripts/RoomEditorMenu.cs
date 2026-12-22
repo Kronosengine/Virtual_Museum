@@ -51,8 +51,10 @@ public partial class RoomEditor
 
     // ---------- открытие и закрытие ----------
 
-    void OpenMenu()
+    async void OpenMenu()
     {
+        if (!ModelStore.ManifestLoaded) await ModelStore.LoadManifest();   // список моделей с сервера
+        await ContentStore.SyncRooms();                                    // актуальные JSON комнат с сервера (в том числе созданные другими)
         RefreshCatalog();
         BuildPreviews();
         menuOpen = true;
@@ -122,16 +124,16 @@ public partial class RoomEditor
         allItems.Add(Shape("Перегородка", "wall", new Color(0.9f, 0.88f, 0.82f), new Vector3(3f, 2.5f, 0.2f)));
         allItems[allItems.Count - 1].shape = "cube";
 
-        foreach (string rel in ContentStore.ListFiles("Models/Items", "*.glb"))
+        foreach (string rel in ModelStore.ListFiles("Models/Items"))
         {
             string name = Path.GetFileNameWithoutExtension(rel);
             allItems.Add(new Entry { category = "Модели из папки Models/Items", title = name, baseId = name, model = rel, color = new Color(0.55f, 0.8f, 0.6f) });
         }
 
         // Модели комнат: все .glb в Models и в Models/Rooms
-        foreach (string rel in ContentStore.ListFiles("Models", "*.glb"))
+        foreach (string rel in ModelStore.ListFiles("Models"))
             roomModelEntries.Add(new Entry { title = Path.GetFileNameWithoutExtension(rel), model = rel, color = new Color(0.45f, 0.6f, 0.9f) });
-        foreach (string rel in ContentStore.ListFiles("Models/Rooms", "*.glb"))
+        foreach (string rel in ModelStore.ListFiles("Models/Rooms"))
             roomModelEntries.Add(new Entry { title = Path.GetFileNameWithoutExtension(rel), model = rel, color = new Color(0.45f, 0.6f, 0.9f) });
 
         roomList = ContentStore.ListRooms();
@@ -322,14 +324,15 @@ public partial class RoomEditor
         ShowToast("Картина теперь ведёт в: " + r.title + ". Не забудьте сохранить (Ctrl+S).");
     }
 
-    void DeleteRoomNow(string id)
+    async void DeleteRoomNow(string id)
     {
         if (id == loader.CurrentRoomId) { menuMessage = "Нельзя удалить комнату, в которой вы находитесь."; confirmDeleteId = null; return; }
         if (id == loader.startRoomId) { menuMessage = "Стартовую комнату удалять нельзя."; confirmDeleteId = null; return; }
 
-        ContentStore.DeleteRoom(id);
         confirmDeleteId = null;
-        menuMessage = "Комната удалена.";
+        menuMessage = "Удаляю комнату на сервере...";
+        bool deleted = await ContentStore.DeleteRoom(id);
+        menuMessage = deleted ? "Комната удалена." : "Не удалось удалить комнату: сервер не ответил.";
         roomList = ContentStore.ListRooms();
     }
 
@@ -456,7 +459,7 @@ public partial class RoomEditor
         {
             GUILayout.Space(8f);
             GUILayout.Label("МОДЕЛИ ИЗ ПАПКИ MODELS/ITEMS", headerStyle);
-            GUILayout.Label("Пока пусто. Положите файлы .glb в папку StreamingAssets/Models/Items (или в папку контента), и они появятся здесь с превью.", smallStyle);
+            GUILayout.Label("Пока пусто. Моделей на сервере нет или сервер недоступен.", smallStyle);
         }
 
         GUILayout.EndScrollView();
@@ -539,7 +542,7 @@ public partial class RoomEditor
         {
             GUILayout.Label("Выберите модель комнаты (файлы .glb из папок Models и Models/Rooms):", smallStyle);
             if (roomModelEntries.Count == 0)
-                GUILayout.Label("Моделей нет. Положите .glb в StreamingAssets/Models/Rooms.", smallStyle);
+                GUILayout.Label("Моделей нет. Положите .glb в models/Rooms на сервере.", smallStyle);
 
             const int cols = 3;
             const float gap = 10f;

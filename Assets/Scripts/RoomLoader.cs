@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.Rendering;
 
-// Читает JSON комнаты из StreamingAssets/Rooms и собирает её:
+// Берёт JSON комнаты с сервера (локальная копия в папке контента обновляется перед загрузкой) и собирает её:
 // модель комнаты (.glb), свет, объекты (модели .glb, картины, заглушки-фигуры, зоны на кафедрах).
 public class RoomLoader : MonoBehaviour
 {
@@ -17,6 +17,7 @@ public class RoomLoader : MonoBehaviour
     public string CurrentRoomId { get; private set; }
     public RoomData Data { get; private set; }      // данные текущей комнаты (их же правит редактор)
     public event System.Action RoomChanged;         // комната (пере)загружена
+    public Task<bool> LastPush { get; private set; } // отправка последнего сохранения на сервер (true = сервер принял)
 
 
     // На сколько метров зона взаимодействия больше самого объекта (чтобы луч попадал в неё раньше, чем в стенку модели)
@@ -39,12 +40,14 @@ public class RoomLoader : MonoBehaviour
 
     async void Start()
     {
+        await ContentStore.SyncRooms();      // подтягиваем актуальные JSON комнат с сервера
         await LoadRoom(startRoomId);
     }
 
     // Возвращает true, если комната загружена
     public async Task<bool> LoadRoom(string roomId)
     {
+        await ContentStore.RefreshRoom(roomId);   // свежий JSON этой комнаты с сервера (если сервера нет, берётся локальная копия)
         RoomData data = ReadRoomFile(roomId);
         if (data == null) return false;      // старая комната остаётся на месте
 
@@ -82,7 +85,7 @@ public class RoomLoader : MonoBehaviour
 
     RoomData ReadRoomFile(string roomId)
     {
-        // Сначала ищем в папке контента (там лежат правки менеджера), потом в StreamingAssets
+        // Читаем локальную копию JSON (она только что обновлена с сервера)
         string json = ContentStore.ReadText("Rooms/" + roomId + ".json");
         if (json == null)
         {
@@ -177,13 +180,8 @@ public class RoomLoader : MonoBehaviour
 
     async Task<bool> SpawnRoomModel(RoomData d, Transform root)
     {
-        GltfImport gltf = new GltfImport();
-        bool loaded = await gltf.Load(ResolveUri(d.roomModel));
-        if (!loaded)
-        {
-            gltf.Dispose();
-            return false;
-        }
+        GltfImport gltf = await ModelStore.LoadGltf(d.roomModel);
+        if (gltf == null) return false;
 
         if (root == null)
         {
@@ -425,16 +423,11 @@ public class RoomLoader : MonoBehaviour
         go.AddComponent<RoomObject>().data = o;
     }
 
-    // Настоящая 3D-модель из .glb (с диска или по ссылке)
+    // Настоящая 3D-модель из .glb (с сервера, в памяти)
     async Task<bool> SpawnModel(ObjectData o, Transform root)
     {
-        GltfImport gltf = new GltfImport();
-        bool loaded = await gltf.Load(ResolveUri(o.model));
-        if (!loaded)
-        {
-            gltf.Dispose();
-            return false;
-        }
+        GltfImport gltf = await ModelStore.LoadGltf(o.model);
+        if (gltf == null) return false;
 
         if (root == null)                     // пока грузили, игрок ушёл в другую комнату
         {
@@ -509,7 +502,7 @@ public class RoomLoader : MonoBehaviour
             o.scale = ToArray(t.localScale);
         }
 
-        ContentStore.SaveRoom(CurrentRoomId, JsonUtility.ToJson(Data, true));
+        LastPush = ContentStore.SaveRoom(CurrentRoomId, JsonUtility.ToJson(Data, true));   // пишет локальную копию и отправляет JSON на сервер
         return true;
     }
 
