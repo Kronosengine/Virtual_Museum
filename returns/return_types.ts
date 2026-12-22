@@ -14,7 +14,8 @@ export const signIn_returns = {
     emptyData: "Все поля должны быть заполнены",
     uncorrectEmail: "Неверный формат почты",
     uncorrectPass: "Неверный формат пароля",
-    isBan: "Пользователь заблокирован"
+    isBan: "Пользователь заблокирован",
+    uncorrectPassword: "Неверный пароль"
 }
 export const registration_returns = {
     bcryptErr: "Ошибка bcrypt",
@@ -72,4 +73,10 @@ export const admin_window = {
     answerErr: "Ошибка ответа на заявку",
     errorDataFormat: "Неверный формат данных",
     rewriteErr: "Ошибка обновления"
+}
+export const model_returns = {
+    errorDataFormat: "Неверный формат данных",
+    errorFileFormat: "Неверный формат файла",
+    sizeError: "Слишком большой файл",
+    countError: "Неверное количество файлов"
 }

@@ -5,6 +5,7 @@ import postgres from '@fastify/postgres';
 import fastifyJwt from '@fastify/jwt';
 import nodemailer from 'nodemailer';
 import { updateTokenOld } from './db/first_step_asks.queries.ts';
+import multipart from '@fastify/multipart';
 
 export const fastify = Fastify({ logger: true });
 export const transporter = nodemailer.createTransport({
@@ -25,10 +26,13 @@ const start = async () => {
     await fastify.register(fastifyJwt, {
       secret: process.env.JWT_SECRET || 'super-secret-key-123',
     });
-
+    fastify.register(multipart, { limits: { fileSize: 100 * 1024 * 1024 } });
     const { authRoutes } = await import('./routes/reg.ts');
     const {PersonalRoutes} = await import('./routes/personal_accounts.ts');
-    await fastify.register(authRoutes, PersonalRoutes);
+    const {ModelsRoutes} = await import('./routes/models.ts');
+    await fastify.register(authRoutes);
+    await fastify.register(PersonalRoutes);
+    await fastify.register(ModelsRoutes);
     const cleanupIntervalCodes = setInterval(async () => {
       try {
         await updateTokenOld.run(undefined, fastify.pg.pool);

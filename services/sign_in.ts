@@ -69,6 +69,9 @@ export class SignIn {
         if (!checkPass.success) {
             return {ok: false, res: signIn_returns.bcryptErr}
         }
+        if (!checkPass.result) {
+            return {ok: false, res: signIn_returns.uncorrectPassword};
+        }
         return {ok: true}
     }
 }
