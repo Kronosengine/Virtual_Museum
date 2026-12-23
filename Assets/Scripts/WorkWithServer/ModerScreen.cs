@@ -98,47 +98,55 @@ public class ModerScreen : MonoBehaviour
             }
             Debug.Log(GetUserData.UserData.token);
             PermissionsResponse allKeys = await LoadAllKeys();
-            PermissionsResponse currentKeys = await LoadCurrentKeys();
-            if (!allKeys.ok)
+            PermissionsResponse currentKeysResp = await LoadCurrentKeys();
+            if (allKeys == null || !allKeys.ok)
             {
-                if (allKeys.res != null)
+                if (allKeys != null && !string.IsNullOrEmpty(allKeys.res))
                 {
                     await ShowNotification.Instance?.Show(allKeys.res);
                 }
                 return;
             }
-            if (!currentKeys.ok)
+
+            string[] granted = (currentKeysResp != null && currentKeysResp.ok && currentKeysResp.permission != null)
+                ? currentKeysResp.permission
+                : Array.Empty<string>();
+
+            if (currentKeysResp != null && !currentKeysResp.ok)
             {
-                if (currentKeys.res != null)
-                {
-                    await ShowNotification.Instance?.Show(currentKeys.res);
-                }
-                return;
+                Debug.Log($"[ModerScreen] getPermissions: {currentKeysResp.res} — показываем все доступные ключи для запроса.");
             }
-            Debug.Log($"hello: {allKeys.permission}");
-            Debug.Log($"hello: {currentKeys.permission}");
-            this.currentKeys = currentKeys.permission;
-            Session.SetPermissions(currentKeys.permission);
+
+            this.currentKeys = granted;
+            Session.SetPermissions(granted);
             if (allKeys.permission == null) { return; }
+
+            var fitter = prefabsConteiner.GetComponent<ContentSizeFitter>();
+            if (fitter == null) fitter = prefabsConteiner.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
             foreach (var key in allKeys.permission)
             {
                 GameObject newPrefab = Instantiate(prefab, prefabsConteiner, false);
                 KeyPrefabCode keyView = newPrefab.GetComponent<KeyPrefabCode>();
+                string displayName = Session.FormatKeyDisplayName(key);
                 keyView.Text = key;
-                keyView.SetData(key, okSprite);
-                if (currentKeys.permission != null)
+                if (granted.Contains(key, StringComparer.OrdinalIgnoreCase))
                 {
-                    if (currentKeys.permission.Contains(key))
-                    {
-                        keyView.IsActive = false;
-                        keyView.SetData(key, blockSprite);
-                    }
-                    else
-                    {
-                        keyView.IsActive = true;
-                    }
+                    keyView.IsActive = false;
+                    keyView.SetData(displayName, blockSprite);
+                }
+                else
+                {
+                    keyView.IsActive = true;
+                    keyView.SetData(displayName, okSprite);
                 }
                 keyView.click += KeyView_click;
+            }
+
+            if (prefabsConteiner is RectTransform containerRect)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(containerRect);
             }
         }
         catch (Exception ex)

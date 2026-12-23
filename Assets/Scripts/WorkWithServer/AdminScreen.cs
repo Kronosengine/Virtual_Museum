@@ -49,6 +49,31 @@ public class AdminScreen : MonoBehaviour
     private List<string> currentPermissions;
     private ModeratorCard updatedCard = null;
     private ModeratorCard isBanCard = null;
+    private GameObject infoAdminPanel;
+    private GameObject listKeyPanel;
+
+    private void EnsurePanelRefs()
+    {
+        if (adminScreen == null) return;
+        if (infoAdminPanel == null)
+        {
+            Transform t = adminScreen.transform.Find("infoAdmin");
+            if (t != null) infoAdminPanel = t.gameObject;
+        }
+        if (listKeyPanel == null)
+        {
+            Transform t = adminScreen.transform.Find("ListKey");
+            if (t != null) listKeyPanel = t.gameObject;
+        }
+    }
+
+    private void EnsureVerticalFitter(Transform container)
+    {
+        if (container == null) return;
+        var fitter = container.GetComponent<ContentSizeFitter>();
+        if (fitter == null) fitter = container.gameObject.AddComponent<ContentSizeFitter>();
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+    }
     private void CloseWindow()
     {
         ShowNotification.Instance?.Hide();
@@ -255,11 +280,21 @@ public class AdminScreen : MonoBehaviour
     private async void OpenWindowClick(bool open)
     {
         if (!open || GetUserData.UserData == null || !string.Equals(GetUserData.UserData.status, "admin", StringComparison.OrdinalIgnoreCase)) { return; }
+        EnsurePanelRefs();
+        EnsureVerticalFitter(usersPrefabsConteiner);
+        EnsureVerticalFitter(keysPrefabsConteiner);
+        EnsureVerticalFitter(onlyMessages);
         RoomEditor.Instance?.SetToolsButtonVisible(false);
         adminScreen.SetActive(true);
+        currentCard = null;
+        currentPermissions = null;
         CloseInfo();
         save.gameObject.SetActive(false);
         ClearObject(obj: keysPrefabsConteiner);
+        if (infoAdminPanel != null) infoAdminPanel.SetActive(true);
+        if (listKeyPanel != null) listKeyPanel.SetActive(false);
+        isEmailOpen = false;
+        if (openEmail != null) openEmail.GetComponent<RectTransform>().localEulerAngles = new Vector3(0f, 0f, 180f);
         emailObject.SetActive(false);
         adminName.text = GetUserData.UserData.name;
         adminEmail.text = GetUserData.UserData.email;
@@ -311,14 +346,17 @@ public class AdminScreen : MonoBehaviour
 
     private void Card_click(ModeratorCard obj)
     {
+        EnsurePanelRefs();
         if (currentCard == obj)
         {
             currentCard.CurrentSprite = passiveCard;
-            infoModerBlock.SetActive(false);
             currentCard = null;
             currentPermissions = null;
+            save.gameObject.SetActive(false);
             CloseInfo();
             ClearObject(obj: keysPrefabsConteiner);
+            if (listKeyPanel != null) listKeyPanel.SetActive(false);
+            if (infoAdminPanel != null) infoAdminPanel.SetActive(true);
         }
         else
         {
@@ -328,7 +366,9 @@ public class AdminScreen : MonoBehaviour
             }
             currentCard = obj;
             obj.CurrentSprite = activeCard;
-            infoModerBlock.SetActive(true);
+            save.gameObject.SetActive(false);
+            if (infoAdminPanel != null) infoAdminPanel.SetActive(false);
+            if (listKeyPanel != null) listKeyPanel.SetActive(true);
             OpenInfo();
             nameInfo.text = currentCard.Name;
             emailInfo.text = currentCard.Email;
@@ -341,15 +381,17 @@ public class AdminScreen : MonoBehaviour
     private void CreateKeysContainer()
     {
         if (keys == null) return;
+        EnsureVerticalFitter(keysPrefabsConteiner);
         foreach (var key in keys)
         {
             GameObject newPrefab = Instantiate(keysPrefab, keysPrefabsConteiner, false);
             KeyPrefabCode keyView = newPrefab.GetComponent<KeyPrefabCode>();
+            string displayName = Session.FormatKeyDisplayName(key);
             keyView.Text = key;
-            keyView.SetData(key, okSprite);
+            keyView.SetData(displayName, okSprite);
             if (currentPermissions != null)
             {
-                if (currentPermissions.Contains(key))
+                if (currentPermissions.Contains(key, StringComparer.OrdinalIgnoreCase))
                 {
                     keyView.UpdateSprite(notSprite);
                 }
@@ -359,6 +401,10 @@ public class AdminScreen : MonoBehaviour
                 }
             }
             keyView.click += KeyView_click;
+        }
+        if (keysPrefabsConteiner is RectTransform rt)
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rt);
         }
     }
     private void KeyView_click(KeyPrefabCode obj)

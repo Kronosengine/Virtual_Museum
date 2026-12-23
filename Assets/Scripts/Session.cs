@@ -115,6 +115,9 @@ public static class Session
                 SetPermissions(resp.permission);
                 return true;
             }
+            // Новый модератор без строки в таблице moderators получает ok:false — трактуем как 0 выданных ключей
+            SetPermissions(Array.Empty<string>());
+            return false;
         }
         catch (Exception e)
         {
@@ -133,12 +136,38 @@ public static class Session
 
     public static bool CanCreateRooms()
     {
-        return IsAdmin || HasKey("create_room") || HasKey("rooms");
+        return IsAdmin || HasKey("CREATE_ROOMS") || HasKey("create_room") || HasKey("rooms");
     }
 
     public static bool CanDeleteRoom(string roomId, string roomTitle = null)
     {
-        return IsAdmin;
+        return IsAdmin || HasKey("DELETE_ROOMS") || HasKey("delete_room");
+    }
+
+    // Человекочитаемое русское название ключа для отображения в ЛК модератора и админа
+    // (при этом в запросы на сервер отправляется исходный строковый ключ).
+    public static string FormatKeyDisplayName(string rawKey)
+    {
+        if (string.IsNullOrWhiteSpace(rawKey)) return "";
+        string upper = rawKey.Trim().ToUpperInvariant();
+        switch (upper)
+        {
+            case "CREATE_ROOMS": return "Создание комнат";
+            case "DELETE_ROOMS": return "Удаление комнат";
+            case "EDIT_ROOM_IVITSH": return "Редактирование: ИВИТШ";
+            case "EDIT_ROOM_IFMEN": return "Редактирование: ИФМЕН";
+            case "EDIT_ROOM_UIN":
+            case "EDIT_ROOM_YIN": return "Редактирование: ЮИН";
+            case "EDIT_ROOM_IUEF": return "Редактирование: ИУЭФ";
+            case "EDIT_ROOM_IGNIST": return "Редактирование: ИГНИСТ";
+            case "EDIT_ROOM_IKI": return "Редактирование: ИКИ";
+            case "EDIT_ROOM_IPTD": return "Редактирование: ИПТД";
+            case "EDIT_ROOM_IPP": return "Редактирование: ИПП";
+            case "EDIT_ROOM_HALL": return "Редактирование: Главный холл";
+        }
+        if (upper.StartsWith("EDIT_ROOM_"))
+            return "Редактирование: " + rawKey.Trim().Substring(10);
+        return rawKey.Trim();
     }
 
     // Проверяет, имеет ли текущий пользователь право редактировать указанную комнату.
@@ -230,9 +259,12 @@ public static class Session
         if (s.StartsWith("files/")) s = s.Substring(6);
         if (s.StartsWith("rooms/")) s = s.Substring(6);
         if (s.EndsWith(".json")) s = s.Substring(0, s.Length - 5);
-        if (s.StartsWith("room_")) s = s.Substring(5);
-        if (s.StartsWith("key_")) s = s.Substring(4);
-        if (s.StartsWith("комната ")) s = s.Substring(8);
+        if (s.StartsWith("edit_room_")) s = s.Substring(10);
+        else if (s.StartsWith("edit_")) s = s.Substring(5);
+        else if (s.StartsWith("room_")) s = s.Substring(5);
+        else if (s.StartsWith("key_")) s = s.Substring(4);
+        else if (s.StartsWith("access_")) s = s.Substring(7);
+        else if (s.StartsWith("комната ")) s = s.Substring(8);
 
         StringBuilder sb = new StringBuilder(s.Length);
         foreach (char ch in s)

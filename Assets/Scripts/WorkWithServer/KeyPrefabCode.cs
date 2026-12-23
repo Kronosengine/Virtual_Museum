@@ -24,13 +24,15 @@ public class KeyPrefabCode : MonoBehaviour
     public bool IsSelected { get; set; } = false;
     public void SetData(string title, Sprite icon)
     {
-        Debug.Log(title);
         if (_titleText != null)
-            Debug.Log(_titleText.text);
+        {
             _titleText.text = title;
+        }
 
         if (_iconImage != null)
+        {
             _iconImage.sprite = icon;
+        }
     }
     public void UpdateSprite(Sprite sprite)
     {
