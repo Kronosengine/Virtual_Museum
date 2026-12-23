@@ -51,16 +51,27 @@ public class AdminScreen : MonoBehaviour
     private ModeratorCard isBanCard = null;
     private GameObject infoAdminPanel;
     private GameObject listKeyPanel;
-    private const float InfoAdminCenterX = 133f;
-    private const float InfoAdminLeftX = 16f;
+    private const float InfoAdminSideX = 518f;
 
     private void UpdateInfoAdminPosition()
     {
         if (infoAdminPanel == null) return;
         RectTransform rt = infoAdminPanel.GetComponent<RectTransform>();
         if (rt == null) return;
+
+        float targetX = InfoAdminSideX;
+        RectTransform canvasRt = adminScreen != null ? adminScreen.transform.parent as RectTransform : null;
+        if (canvasRt != null)
+        {
+            float halfCanvasW = canvasRt.rect.width * 0.5f;
+            float halfCardW = rt.rect.width > 1f ? rt.rect.width * 0.5f : 106f;
+            float maxX = halfCanvasW - halfCardW - 12f;
+            if (maxX > 133f)
+                targetX = Mathf.Min(InfoAdminSideX, maxX);
+        }
+
         Vector2 p = rt.anchoredPosition;
-        p.x = isEmailOpen ? InfoAdminLeftX : InfoAdminCenterX;
+        p.x = targetX;
         rt.anchoredPosition = p;
     }
 
@@ -384,8 +395,9 @@ public class AdminScreen : MonoBehaviour
             currentCard = obj;
             obj.CurrentSprite = activeCard;
             save.gameObject.SetActive(false);
-            if (infoAdminPanel != null) infoAdminPanel.SetActive(false);
+            if (infoAdminPanel != null) infoAdminPanel.SetActive(true);
             if (listKeyPanel != null) listKeyPanel.SetActive(true);
+            UpdateInfoAdminPosition();
             OpenInfo();
             nameInfo.text = currentCard.Name;
             emailInfo.text = currentCard.Email;
