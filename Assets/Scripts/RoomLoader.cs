@@ -50,7 +50,29 @@ public class RoomLoader : MonoBehaviour
     public async Task<bool> LoadRoom(string roomId)
     {
         await ContentStore.RefreshRoom(roomId);   // свежий JSON этой комнаты с сервера (если сервера нет, берётся локальная копия)
-        RoomData data = ReadRoomFile(roomId);
+        RoomData data = ReadRoomFile(roomId, true);
+        if (data == null)
+        {
+            // Портал в hall.json может указывать символьный id ("ivitsh", "uin", "ifmen"),
+            // а на сервере комната создана через редактор под именем "room_8.json" ("ивитш" / ivitsh.glb).
+            string resolvedId = FindRoomIdByAlias(roomId);
+            if (string.IsNullOrEmpty(resolvedId))
+            {
+                await ContentStore.SyncRooms();
+                resolvedId = FindRoomIdByAlias(roomId);
+            }
+            if (!string.IsNullOrEmpty(resolvedId))
+            {
+                Debug.Log($"[RoomLoader] Портал '{roomId}' сопоставлен с комнатой '{resolvedId}'.");
+                roomId = resolvedId;
+                await ContentStore.RefreshRoom(roomId);
+                data = ReadRoomFile(roomId, false);
+            }
+            else
+            {
+                Debug.LogError("Не найден файл комнаты: Rooms/" + roomId + ".json");
+            }
+        }
         if (data == null) return false;      // старая комната остаётся на месте
 
         ClearRoom();
@@ -102,13 +124,13 @@ public class RoomLoader : MonoBehaviour
 
     // ---------- чтение файла ----------
 
-    RoomData ReadRoomFile(string roomId)
+    RoomData ReadRoomFile(string roomId, bool silent = false)
     {
         // Читаем локальную копию JSON (она только что обновлена с сервера)
         string json = ContentStore.ReadText("Rooms/" + roomId + ".json");
         if (json == null)
         {
-            Debug.LogError("Не найден файл комнаты: Rooms/" + roomId + ".json");
+            if (!silent) Debug.LogError("Не найден файл комнаты: Rooms/" + roomId + ".json");
             return null;
         }
 
@@ -123,6 +145,24 @@ public class RoomLoader : MonoBehaviour
             Debug.LogError("Ошибка в JSON комнаты '" + roomId + "': " + e.Message);
             return null;
         }
+    }
+
+    // Ищет существующий JSON комнаты по символьному имени портала ("ivitsh", "uin", "ignist" и т.д.)
+    // среди всех комнат (сопоставляя по id, title и имени .glb-модели комнаты).
+    string FindRoomIdByAlias(string requestedId)
+    {
+        if (string.IsNullOrWhiteSpace(requestedId)) return null;
+        List<RoomInfo> rooms = ContentStore.ListRooms();
+        foreach (RoomInfo info in rooms)
+        {
+            if (info == null || string.IsNullOrEmpty(info.id)) continue;
+            RoomData d = ReadRoomFile(info.id, true);
+            string title = d != null ? d.title : info.title;
+            string model = d != null ? d.roomModel : null;
+            if (Session.MatchesRoomAlias(requestedId, info.id, title, model))
+                return info.id;
+        }
+        return null;
     }
 
     // ---------- очистка ----------

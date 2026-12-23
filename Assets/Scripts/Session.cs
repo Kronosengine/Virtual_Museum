@@ -23,7 +23,7 @@ public static class Session
         new[] { "iki", "ики" },
         new[] { "iptd", "иптд" },
         new[] { "ipp", "ипп" },
-        new[] { "uin", "yin", "yuin", "юин" },
+        new[] { "uin", "yin", "yuin", "юин", "уин" },
         new[] { "ifmen", "ифмен" },
         new[] { "ignist", "игнист" }
     };
@@ -168,6 +168,28 @@ public static class Session
         if (upper.StartsWith("EDIT_ROOM_"))
             return "Редактирование: " + rawKey.Trim().Substring(10);
         return rawKey.Trim();
+    }
+
+    // Проверяет, соответствует ли запрос портала (например "ivitsh", "uin", "ифмен")
+    // указанной комнате по её id, названию или имени файла .glb-модели (например room_8 -> "ивитш" / ivitsh.glb).
+    public static bool MatchesRoomAlias(string query, string roomId, string roomTitle, string roomModel = null)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return false;
+        HashSet<string> queryTokens = BuildRoomTokens(query, null);
+        if (queryTokens.Count == 0) return false;
+
+        HashSet<string> roomTokens = BuildRoomTokens(roomId, roomTitle);
+        if (!string.IsNullOrEmpty(roomModel))
+        {
+            string modelName = System.IO.Path.GetFileNameWithoutExtension(roomModel.Replace('\\', '/'));
+            AddTokenAndAliases(roomTokens, modelName);
+        }
+
+        foreach (string qt in queryTokens)
+        {
+            if (roomTokens.Contains(qt)) return true;
+        }
+        return false;
     }
 
     // Проверяет, имеет ли текущий пользователь право редактировать указанную комнату.
