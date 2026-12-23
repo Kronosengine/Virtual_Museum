@@ -51,6 +51,18 @@ public class AdminScreen : MonoBehaviour
     private ModeratorCard isBanCard = null;
     private GameObject infoAdminPanel;
     private GameObject listKeyPanel;
+    private const float InfoAdminCenterX = 133f;
+    private const float InfoAdminLeftX = 16f;
+
+    private void UpdateInfoAdminPosition()
+    {
+        if (infoAdminPanel == null) return;
+        RectTransform rt = infoAdminPanel.GetComponent<RectTransform>();
+        if (rt == null) return;
+        Vector2 p = rt.anchoredPosition;
+        p.x = isEmailOpen ? InfoAdminLeftX : InfoAdminCenterX;
+        rt.anchoredPosition = p;
+    }
 
     private void EnsurePanelRefs()
     {
@@ -99,11 +111,14 @@ public class AdminScreen : MonoBehaviour
     }
     private async void OpenEmailClick()
     {
+        EnsurePanelRefs();
         if (!isEmailOpen)
         {
             emailObject.SetActive(true);
+            emailObject.transform.SetAsLastSibling();
             openEmail.GetComponent<RectTransform>().localEulerAngles = new Vector3(0f, 0f, 0f);
             isEmailOpen = true;
+            UpdateInfoAdminPosition();
             ClearEmailPanel();
             await WriteEmails();
         }
@@ -112,6 +127,7 @@ public class AdminScreen : MonoBehaviour
             emailObject.SetActive(false);
             openEmail.GetComponent<RectTransform>().localEulerAngles = new Vector3(0f, 0f, 180f);
             isEmailOpen = false;
+            UpdateInfoAdminPosition();
         }
     }
     private void ClearEmailPanel()
@@ -294,6 +310,7 @@ public class AdminScreen : MonoBehaviour
         if (infoAdminPanel != null) infoAdminPanel.SetActive(true);
         if (listKeyPanel != null) listKeyPanel.SetActive(false);
         isEmailOpen = false;
+        UpdateInfoAdminPosition();
         if (openEmail != null) openEmail.GetComponent<RectTransform>().localEulerAngles = new Vector3(0f, 0f, 180f);
         emailObject.SetActive(false);
         adminName.text = GetUserData.UserData.name;
