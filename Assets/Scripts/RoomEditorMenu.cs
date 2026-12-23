@@ -503,18 +503,13 @@ public partial class RoomEditor
 
     void EnsureMenuStyles()
     {
+        MuseumUITheme.EnsureInitialized();
         if (tileTitleStyle != null) return;
 
-        tileTitleStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
-        tileTitleStyle.normal.textColor = Color.white;
-
-        tileBigStyle = new GUIStyle(GUI.skin.label) { fontSize = 44, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        tileBigStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
-
-        headerStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold };
-        headerStyle.normal.textColor = new Color(0.62f, 0.7f, 0.85f);
-
-        filterStyle = new GUIStyle(GUI.skin.button) { fontSize = 15 };
+        tileTitleStyle = MuseumUITheme.TileTitle;
+        tileBigStyle = MuseumUITheme.TileBig;
+        headerStyle = MuseumUITheme.HeaderBrass;
+        filterStyle = MuseumUITheme.ButtonSmall;
     }
 
     void DrawMenu(float w, float h, Texture2D white)
@@ -523,26 +518,26 @@ public partial class RoomEditor
 
         float pw = Mathf.Min(640f, w * 0.52f);
         Rect panel = new Rect(w - pw - 16f, 84f, pw, h - 100f);
-        menuInnerWidth = panel.width - 28f - 22f;   // минус поля и полоса прокрутки
+        menuInnerWidth = panel.width - 36f - 22f;   // минус поля и полоса прокрутки
 
-        GUI.color = new Color(0.07f, 0.07f, 0.09f, 0.96f);
-        GUI.DrawTexture(panel, white);
-        GUI.color = Color.white;
+        MuseumUITheme.DrawWoodPanel(panel, 0.97f, true);
 
-        GUILayout.BeginArea(new Rect(panel.x + 14f, panel.y + 12f, panel.width - 28f, panel.height - 24f));
+        GUILayout.BeginArea(new Rect(panel.x + 18f, panel.y + 14f, panel.width - 36f, panel.height - 28f));
 
         GUILayout.BeginHorizontal();
         GUILayout.Label("ИНСТРУМЕНТЫ (" + Session.RoleLabel + ")", boldStyle);
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button("Обновить", filterStyle, GUILayout.Width(100f), GUILayout.Height(36f)))
+        if (GUILayout.Button("Обновить", filterStyle, GUILayout.Width(100f), GUILayout.Height(34f)))
             Defer(RefreshFromServer);
-        if (GUILayout.Button("Закрыть (Tab)", filterStyle, GUILayout.Width(130f), GUILayout.Height(36f)))
+        GUILayout.Space(4f);
+        if (GUILayout.Button("Закрыть (Tab)", filterStyle, GUILayout.Width(130f), GUILayout.Height(34f)))
             Defer(() => CloseMenu());
         GUILayout.EndHorizontal();
 
-        GUILayout.Space(4f);
+        GUILayout.Space(6f);
         GUILayout.BeginHorizontal();
         TabButton("Предметы", MenuTab.Items);
+        GUILayout.Space(6f);
         TabButton("Комнаты", MenuTab.Rooms);
         GUILayout.EndHorizontal();
         GUILayout.Space(8f);
@@ -553,7 +548,7 @@ public partial class RoomEditor
         if (!string.IsNullOrEmpty(menuMessage))
         {
             GUILayout.Space(6f);
-            GUI.color = new Color(1f, 0.8f, 0.45f);
+            GUI.color = MuseumUITheme.GoldText;
             GUILayout.Label(menuMessage, labelStyle);
             GUI.color = Color.white;
         }
@@ -563,18 +558,16 @@ public partial class RoomEditor
 
     void TabButton(string text, MenuTab t)
     {
-        GUI.backgroundColor = tab == t ? new Color(1f, 0.85f, 0.3f) : Color.white;
-        if (GUILayout.Button(text, buttonStyle, GUILayout.Height(40f)))
+        GUIStyle st = tab == t ? MuseumUITheme.ButtonTabActive : buttonStyle;
+        if (GUILayout.Button(text, st, GUILayout.Height(38f)))
             Defer(() => { tab = t; menuMessage = ""; confirmDeleteId = null; });
-        GUI.backgroundColor = Color.white;
     }
 
     void FilterButton(string text, ItemFilter f)
     {
-        GUI.backgroundColor = itemFilter == f ? new Color(0.45f, 0.78f, 1f) : Color.white;
-        if (GUILayout.Button(text, filterStyle, GUILayout.Height(30f)))
+        GUIStyle st = itemFilter == f ? MuseumUITheme.ButtonFilterActive : filterStyle;
+        if (GUILayout.Button(text, st, GUILayout.Height(30f)))
             Defer(() => { itemFilter = f; scrollItems = Vector2.zero; BuildPreviews(); });
-        GUI.backgroundColor = Color.white;
     }
 
     // ---------- вкладка «Предметы» ----------
@@ -665,16 +658,7 @@ public partial class RoomEditor
         Texture2D white = Texture2D.whiteTexture;
         bool hover = enabled && r.Contains(Event.current.mousePosition);
 
-        GUI.color = hover ? new Color(0.30f, 0.33f, 0.40f, 1f) : new Color(0.16f, 0.17f, 0.21f, enabled ? 1f : 0.55f);
-        GUI.DrawTexture(r, white);
-        if (hover)
-        {
-            GUI.color = new Color(1f, 0.85f, 0.3f, 1f);
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 2f), white);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 2f, r.width, 2f), white);
-            GUI.DrawTexture(new Rect(r.x, r.y, 2f, r.height), white);
-            GUI.DrawTexture(new Rect(r.xMax - 2f, r.y, 2f, r.height), white);
-        }
+        MuseumUITheme.DrawTileBackground(r, hover, enabled);
 
         const float pad = 6f;
         Rect img = new Rect(r.x + pad, r.y + pad, r.width - 2f * pad, r.width - 2f * pad);
@@ -685,9 +669,9 @@ public partial class RoomEditor
         }
         else
         {
-            GUI.color = Color.Lerp(new Color(0.12f, 0.13f, 0.16f), accent, enabled ? 0.45f : 0.2f);
+            GUI.color = Color.Lerp(new Color(0.14f, 0.085f, 0.05f), accent, enabled ? 0.42f : 0.18f);
             GUI.DrawTexture(img, white);
-            GUI.color = enabled ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.7f);
+            GUI.color = enabled ? MuseumUITheme.CreamText : new Color(0.7f, 0.7f, 0.7f, 0.7f);
             string mono = string.IsNullOrEmpty(title) ? "?" : title.Substring(0, 1).ToUpper();
             GUI.Label(img, mono, tileBigStyle);
         }
@@ -788,14 +772,12 @@ public partial class RoomEditor
 
             GUI.enabled = Session.CanDeleteRoom(room.id, room.title) && !here && room.id != loader.startRoomId;
             bool confirming = confirmDeleteId == room.id;
-            GUI.backgroundColor = confirming ? new Color(1f, 0.45f, 0.4f) : Color.white;
-            if (GUILayout.Button(confirming ? "Точно?" : "Удалить", buttonStyle, GUILayout.Height(34f)))
+            if (GUILayout.Button(confirming ? "Точно?" : "Удалить", confirming ? MuseumUITheme.ButtonDanger : buttonStyle, GUILayout.Height(34f)))
                 Defer(() =>
                 {
                     if (confirmDeleteId == room.id) DeleteRoomNow(room.id);
                     else { confirmDeleteId = room.id; menuMessage = "Нажмите «Точно?», чтобы удалить комнату " + room.title + "."; }
                 });
-            GUI.backgroundColor = Color.white;
             GUI.enabled = true;
 
             GUILayout.EndHorizontal();

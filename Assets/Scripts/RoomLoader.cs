@@ -26,6 +26,7 @@ public class RoomLoader : MonoBehaviour
 
     private Transform roomRoot;              // родитель всех объектов текущей комнаты
     private Transform roomModelRoot;         // загруженная модель комнаты (внутри неё ищем узлы по anchor)
+    private ReflectionProbe roomReflectionProbe;
     private readonly List<GltfImport> loadedModels = new List<GltfImport>();
     private readonly List<UnityEngine.Object> tempAssets = new List<UnityEngine.Object>(); // текстуры картин
     private AmbientMode defaultAmbientMode;
@@ -36,6 +37,7 @@ public class RoomLoader : MonoBehaviour
         // Запоминаем фон сцены, чтобы возвращать его в комнатах без своего ambientColor
         defaultAmbientMode = RenderSettings.ambientMode;
         defaultAmbientLight = RenderSettings.ambientLight;
+        RoomLighting.EnsureRenderQuality();
     }
 
     async void Start()
@@ -66,6 +68,15 @@ public class RoomLoader : MonoBehaviour
         if (root == null) return false;      // за время загрузки комнату уже сменили
 
         BuildLights(data, root);
+
+        Bounds envBounds;
+        if (TryGetRoomModelBounds(out envBounds))
+        {
+            float floorY;
+            if (!TryGetRoomFloorY(out floorY)) floorY = 0f;
+            roomReflectionProbe = RoomLighting.EnhanceRoom(root, roomModelRoot, data, envBounds, floorY);
+        }
+
         MovePlayerToSpawn(data);
 
         // Все объекты грузятся параллельно
@@ -76,7 +87,9 @@ public class RoomLoader : MonoBehaviour
         await Task.WhenAll(tasks);
         if (root == null) return false;
 
+        RoomLighting.EnableProbesOnRenderers(root);
         Physics.SyncTransforms();
+        _ = RefreshReflectionsDeferred(root);
         SetPlayerControl(true);
         if (RoomChanged != null) RoomChanged();
         int objCount = data.objects != null ? data.objects.Length : 0;
@@ -116,6 +129,7 @@ public class RoomLoader : MonoBehaviour
     {
         if (roomRoot != null) Destroy(roomRoot.gameObject);
         roomModelRoot = null;
+        roomReflectionProbe = null;
 
         // Освобождаем память, занятую загруженными моделями и картинами
         foreach (GltfImport gltf in loadedModels) gltf.Dispose();
@@ -209,7 +223,8 @@ public class RoomLoader : MonoBehaviour
         loadedModels.Add(gltf);
         roomModelRoot = go.transform;
 
-        AdjustModelLights(go, d);
+        if (d.lights != null && d.lights.Length > 0)
+            AdjustModelLights(go, d);
 
         // Для комнаты нужны коллайдеры, иначе игрок провалится сквозь пол и пройдёт сквозь стены.
         // Обычно это точный MeshCollider по форме меша. Если меш закрыт для чтения (isReadable = false),
@@ -456,6 +471,7 @@ public class RoomLoader : MonoBehaviour
 
         AddColliderFromBounds(go);            // считаем границы, пока трансформ единичный
         ApplyTransform(go.transform, o);
+        RoomLighting.EnableProbesOnRenderers(go.transform);
         go.AddComponent<RoomObject>().data = o;
         Physics.SyncTransforms();
         return true;
@@ -555,6 +571,20 @@ public class RoomLoader : MonoBehaviour
 
         LastPush = ContentStore.SaveRoom(CurrentRoomId, JsonUtility.ToJson(Data, true));   // пишет локальную копию и отправляет JSON на сервер
         return true;
+    }
+
+    public void RefreshReflections()
+    {
+        if (roomReflectionProbe != null)
+            roomReflectionProbe.RenderProbe();
+    }
+
+    async Task RefreshReflectionsDeferred(Transform expectedRoot)
+    {
+        if (roomReflectionProbe != null) roomReflectionProbe.RenderProbe();
+        await Task.Yield();
+        if (this == null || roomRoot != expectedRoot || roomReflectionProbe == null) return;
+        roomReflectionProbe.RenderProbe();
     }
 
     // ---------- размер комнаты и точка входа (используется редактором) ----------

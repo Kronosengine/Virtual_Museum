@@ -193,22 +193,14 @@ public class Interactor : MonoBehaviour
 
     void EnsureStyles()
     {
+        MuseumUITheme.EnsureInitialized();
         if (promptStyle != null) return;
 
-        promptStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
-        promptStyle.normal.textColor = Color.white;
-
-        hintStyle = new GUIStyle(promptStyle) { fontSize = 18 };
-        hintStyle.normal.textColor = new Color(0.7f, 0.7f, 0.7f);
-
-        toastStyle = new GUIStyle(promptStyle) { fontSize = 20 };
-        toastStyle.normal.textColor = new Color(1f, 0.8f, 0.5f);
-
-        titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 28, fontStyle = FontStyle.Bold, wordWrap = true };
-        titleStyle.normal.textColor = Color.white;
-
-        textStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, wordWrap = true };
-        textStyle.normal.textColor = new Color(0.92f, 0.92f, 0.92f);
+        promptStyle = MuseumUITheme.PromptStyle;
+        hintStyle = MuseumUITheme.ParchmentHint;
+        toastStyle = MuseumUITheme.ToastStyle;
+        titleStyle = MuseumUITheme.ParchmentTitle;
+        textStyle = MuseumUITheme.ParchmentBody;
     }
 
     static string Verb(ObjectData d)
@@ -227,38 +219,43 @@ public class Interactor : MonoBehaviour
         // Точка-прицел в центре (пока читаем или открыт курсор/окна, не нужна)
         if (opened == null && Cursor.lockState == CursorLockMode.Locked && !Cursor.visible)
         {
-            GUI.color = new Color(1f, 1f, 1f, 0.8f);
+            GUI.color = new Color(0.98f, 0.88f, 0.62f, 0.88f);
             GUI.DrawTexture(new Rect(w / 2f - 2f, h / 2f - 2f, 4f, 4f), white);
+            GUI.color = Color.white;
         }
 
-        // Подсказка «E - ...»
+        // Подсказка «E - ...» в стиле деревянной таблички с латунной рамкой
         if (looked != null && opened == null && !busy)
         {
             ObjectData d = looked.data;
             string name = !string.IsNullOrEmpty(d.label) ? d.label : (d.type == "portal" ? d.target : d.id);
             string text = Verb(d) + name;
 
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
-            GUI.DrawTexture(new Rect(w / 2f - 350f, h * 0.78f, 700f, 46f), white);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(w / 2f - 350f, h * 0.78f, 700f, 46f), text, promptStyle);
+            float pillW = Mathf.Clamp(promptStyle.CalcSize(new GUIContent(text)).x + 64f, 300f, Mathf.Min(720f, w - 60f));
+            Rect pill = new Rect((w - pillW) * 0.5f, h * 0.78f, pillW, 48f);
+            MuseumUITheme.DrawPromptPill(pill, text);
         }
 
-        // Панель с текстом (книга на кафедре, награда)
+        // Панель с текстом (книга на кафедре, награда) в стиле дерева, латуни и пергамента
         if (opened != null)
         {
             ObjectData d = opened.data;
-            Rect panel = new Rect(w * 0.2f, h * 0.12f, w * 0.6f, h * 0.76f);
 
-            GUI.color = new Color(0f, 0f, 0f, 0.88f);
-            GUI.DrawTexture(panel, white);
+            // Лёгкое затемнение фона за окном описания
+            GUI.color = new Color(0.05f, 0.03f, 0.015f, 0.42f);
+            GUI.DrawTexture(new Rect(0f, 0f, w, h), white);
             GUI.color = Color.white;
 
+            float panelW = Mathf.Clamp(w * 0.58f, 520f, 920f);
+            float panelH = Mathf.Clamp(h * 0.72f, 380f, h - 130f);
+            Rect panel = new Rect((w - panelW) * 0.5f, Mathf.Max(82f, (h - panelH) * 0.5f + 18f), panelW, panelH);
+
             string title = !string.IsNullOrEmpty(d.label) ? d.label : d.id;
-            GUI.Label(new Rect(panel.x + 28f, panel.y + 18f, panel.width - 56f, 60f), title, titleStyle);
+            Rect footerRect;
+            Rect contentArea = MuseumUITheme.DrawParchmentDialog(panel, title, out footerRect);
 
             // Область текста: всё, что не влезает, обрезается и листается колесом мыши
-            Rect view = new Rect(panel.x + 28f, panel.y + 86f, panel.width - 70f, panel.height - 150f);
+            Rect view = new Rect(contentArea.x, contentArea.y, contentArea.width - 22f, contentArea.height);
             float contentH = textStyle.CalcHeight(new GUIContent(openedText), view.width);
             maxScroll = Mathf.Max(0f, contentH - view.height);
 
@@ -266,27 +263,20 @@ public class Interactor : MonoBehaviour
             GUI.Label(new Rect(0f, -scroll, view.width, contentH), openedText, textStyle);
             GUI.EndGroup();
 
-            // Полоса прокрутки (только если текст длиннее окна)
+            // Латунная полоса прокрутки (только если текст длиннее окна)
             if (maxScroll > 0f)
             {
-                float trackX = view.xMax + 14f;
-                float thumbH = Mathf.Max(30f, view.height * view.height / contentH);
-                float thumbY = view.y + (view.height - thumbH) * (scroll / maxScroll);
-
-                GUI.color = new Color(1f, 1f, 1f, 0.15f);
-                GUI.DrawTexture(new Rect(trackX, view.y, 6f, view.height), white);
-                GUI.color = new Color(1f, 1f, 1f, 0.6f);
-                GUI.DrawTexture(new Rect(trackX, thumbY, 6f, thumbH), white);
-                GUI.color = Color.white;
+                Rect track = new Rect(view.xMax + 10f, view.y, 10f, view.height);
+                MuseumUITheme.DrawScrollbar(track, scroll, maxScroll, view.height, contentH);
             }
 
-            string hint = maxScroll > 0f ? "E — закрыть   ·   колесо мыши — прокрутка" : "E — закрыть";
-            GUI.Label(new Rect(panel.x, panel.yMax - 50f, panel.width, 40f), hint, hintStyle);
+            string hint = maxScroll > 0f ? "E — закрыть   ·   колёсико мыши — прокрутка" : "E — закрыть";
+            GUI.Label(footerRect, hint, hintStyle);
         }
 
         // Сообщение об ошибке перехода
         if (Time.unscaledTime < toastUntil)
-            GUI.Label(new Rect(0f, h * 0.15f, w, 40f), toast, toastStyle);
+            MuseumUITheme.DrawToastPill(w, h * 0.16f, toast);
 
         // Затемнение рисуем последним, поверх всего
         if (fade > 0.001f)
