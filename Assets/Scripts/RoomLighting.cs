@@ -61,8 +61,25 @@ public static class RoomLighting
         {
             mainCam.allowHDR = true;
             mainCam.renderingPath = RenderingPath.DeferredShading;
+            mainCam.depthTextureMode |= DepthTextureMode.Depth;
+            if (mainCam.GetComponent<MuseumHBAO>() == null)
+                mainCam.gameObject.AddComponent<MuseumHBAO>();
             if (mainCam.GetComponent<MuseumCameraTone>() == null)
                 mainCam.gameObject.AddComponent<MuseumCameraTone>();
+        }
+
+        DisableSceneDirectionalLights();
+    }
+
+    // В HallScene.unity по умолчанию включён уличный Directional Light (Солнце с тенями strength=1),
+    // который резал все закрытые музейные залы жёсткими диагональными тенями от крыши/стен/листвы
+    // и давал паразитный пересвет. В помещении музея он должен быть выключен.
+    public static void DisableSceneDirectionalLights()
+    {
+        foreach (Light l in UnityEngine.Object.FindObjectsOfType<Light>())
+        {
+            if (l != null && l.type == LightType.Directional && l.enabled)
+                l.enabled = false;
         }
     }
 
@@ -98,21 +115,21 @@ public static class RoomLighting
                 int spawned = SpawnBlenderLightRig(roomModelRoot, preset, roomScale);
                 ApplyPresetEmissives(roomModelRoot, preset);
                 AddSoftShadowKeyLights(roomRoot, roomModelRoot, roomBounds, floorY,
-                    ToColor(preset.sky, Color.white), 1.05f, 0.70f);
+                    ToColor(preset.sky, Color.white), 1.05f, 0.64f);
                 reflectionIntensity = preset.reflectionIntensity > 0.1f ? preset.reflectionIntensity : 1.35f;
-                exposure = preset.exposure > 0.1f ? preset.exposure : 0.90f;
-                Debug.Log($"[RoomLighting] Пресет '{presetKey}': {spawned} ламп из .blend + 2 теневых источника (scale={roomScale:0.##}, Deferred, HDR Probe 512).");
+                exposure = Mathf.Clamp((preset.exposure > 0.1f ? preset.exposure : 0.90f) + 0.08f, 0.85f, 1.08f);
+                Debug.Log($"[RoomLighting] Пресет '{presetKey}': {spawned} ламп из .blend + 2 теневых источника + HBAO (scale={roomScale:0.##}, Deferred).");
             }
             else
             {
-                ApplyTrilight(new Color(0.46f, 0.45f, 0.43f), new Color(0.32f, 0.31f, 0.30f), new Color(0.18f, 0.17f, 0.16f));
+                ApplyTrilight(new Color(0.50f, 0.49f, 0.47f), new Color(0.35f, 0.34f, 0.33f), new Color(0.20f, 0.19f, 0.18f));
                 NormalizeFallbackLights(roomModelRoot, roomBounds, floorY, roomScale, d);
                 AddFallbackCeilingFill(roomRoot, roomBounds, floorY, roomScale);
                 BoostGenericEmissives(roomModelRoot);
-                AddSoftShadowKeyLights(roomRoot, roomModelRoot, roomBounds, floorY, Color.white, 1.00f, 0.68f);
+                AddSoftShadowKeyLights(roomRoot, roomModelRoot, roomBounds, floorY, Color.white, 1.00f, 0.62f);
                 reflectionIntensity = 1.25f;
-                exposure = 0.92f;
-                Debug.Log($"[RoomLighting] Автосвет для модели '{d.roomModel}' + 2 теневых источника.");
+                exposure = 0.98f;
+                Debug.Log($"[RoomLighting] Автосвет для модели '{d.roomModel}' + 2 теневых источника + HBAO.");
             }
         }
         else
@@ -122,7 +139,7 @@ public static class RoomLighting
             // и добавляем мягкие тени от кафедр, колонн и расставляемой мебели.
             EnhanceMainHallLighting(roomRoot, roomModelRoot, roomBounds, floorY);
             reflectionIntensity = 1.05f;
-            exposure = 0.96f;
+            exposure = 1.02f;
         }
 
         Camera mainCam = Camera.main;
@@ -130,6 +147,14 @@ public static class RoomLighting
         {
             MuseumCameraTone tone = mainCam.GetComponent<MuseumCameraTone>();
             if (tone != null) tone.exposure = exposure;
+
+            MuseumHBAO hbao = mainCam.GetComponent<MuseumHBAO>();
+            if (hbao != null)
+            {
+                // Масштабируем радиус HBAO под высоту зала (около 1.5-2.0 м для 14-18 м музейных залов)
+                hbao.radius = Mathf.Clamp(roomBounds.size.y * 0.115f, 0.85f, 2.2f);
+                hbao.intensity = hasCustomJsonLights ? 1.35f : 1.48f;
+            }
         }
 
         ConfigureRoomRenderers(roomModelRoot);
@@ -175,13 +200,14 @@ public static class RoomLighting
             r.receiveShadows = true;
 
             string n = r.name.ToLowerInvariant();
-            bool isLightFixture = n.Contains("люстр") || n.Contains("chandelier") || n.Contains("плафон")
+            bool skipShadowCast = n.Contains("люстр") || n.Contains("chandelier") || n.Contains("плафон")
                 || n.Contains("лампа") || n.Contains("lamp") || n.Contains("светильн") || n.Contains("подвес")
                 || n.Contains("led") || n.Contains("шина") || n.Contains("спот") || n.Contains("бра")
                 || n.Contains("фонарь") || n.Contains("candle") || n.Contains("skylight") || n.Contains("окно")
-                || n.Contains("остекл") || n.Contains("витраж") || n.Contains("панорам");
+                || n.Contains("остекл") || n.Contains("витраж") || n.Contains("панорам")
+                || n.Contains("плющ") || n.Contains("ivy") || n.Contains("гирлянд") || n.Contains("лоза");
 
-            r.shadowCastingMode = isLightFixture ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            r.shadowCastingMode = skipShadowCast ? ShadowCastingMode.Off : ShadowCastingMode.On;
         }
     }
 
@@ -438,9 +464,9 @@ public static class RoomLighting
         GameObject rig = new GameObject("BlenderLightRig");
         rig.transform.SetParent(roomModelRoot, false);
 
-        // Нормируем общий множитель при большом количестве ламп, чтобы комнаты на 25-32 лампы не пересвечивались
-        // и оставляли запас контраста для мягких реальных теней от мебели и экспонатов.
-        float countScale = preset.lights.Count > 18 ? 0.72f : (preset.lights.Count < 12 ? 0.92f : 0.80f);
+        // Нормируем общий множитель при большом количестве ламп (без паразитного Directional Light сцены),
+        // чтобы залы выглядели ярко и чисто, оставляя запас контраста для мягких теней и HBAO.
+        float countScale = preset.lights.Count > 18 ? 0.85f : (preset.lights.Count < 12 ? 1.05f : 0.94f);
 
         int count = 0;
         foreach (PresetLight pl in preset.lights)
