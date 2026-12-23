@@ -228,6 +228,7 @@ export interface IConfirmStatusParams {
 /** 'ConfirmStatus' return type */
 export interface IConfirmStatusResult {
   email: string;
+  id: number;
   status: string;
 }
 
@@ -237,7 +238,7 @@ export interface IConfirmStatusQuery {
   result: IConfirmStatusResult;
 }
 
-const confirmStatusIR: any = {"usedParamSet":{"id":true,"confirmation":true},"params":[{"name":"id","required":true,"transform":{"type":"scalar"},"locs":[{"a":62,"b":65}]},{"name":"confirmation","required":true,"transform":{"type":"scalar"},"locs":[{"a":154,"b":167}]}],"statement":"WITH delete_mail AS (\n    DELETE FROM mail m\n    WHERE m.id = :id!\n    RETURNING m.email\n),\nupdate_confirm AS (\n    UPDATE users u\n    SET confirmation = :confirmation!\n    FROM delete_mail d\n    WHERE u.email = d.email\n    RETURNING u.email, u.status\n)\nSELECT up.email, up.status FROM update_confirm up"};
+const confirmStatusIR: any = {"usedParamSet":{"id":true,"confirmation":true},"params":[{"name":"id","required":true,"transform":{"type":"scalar"},"locs":[{"a":62,"b":65}]},{"name":"confirmation","required":true,"transform":{"type":"scalar"},"locs":[{"a":154,"b":167}]}],"statement":"WITH delete_mail AS (\n    DELETE FROM mail m\n    WHERE m.id = :id!\n    RETURNING m.email\n),\nupdate_confirm AS (\n    UPDATE users u\n    SET confirmation = :confirmation!\n    FROM delete_mail d\n    WHERE u.email = d.email\n    RETURNING u.email, u.status, u.id\n)\nSELECT up.email, up.status, up.id FROM update_confirm up"};
 
 /**
  * Query generated from SQL:
@@ -252,9 +253,9 @@ const confirmStatusIR: any = {"usedParamSet":{"id":true,"confirmation":true},"pa
  *     SET confirmation = :confirmation!
  *     FROM delete_mail d
  *     WHERE u.email = d.email
- *     RETURNING u.email, u.status
+ *     RETURNING u.email, u.status, u.id
  * )
- * SELECT up.email, up.status FROM update_confirm up
+ * SELECT up.email, up.status, up.id FROM update_confirm up
  * ```
  */
 export const confirmStatus = new PreparedQuery<IConfirmStatusParams,IConfirmStatusResult>(confirmStatusIR);
@@ -442,5 +443,34 @@ const userBanIR: any = {"usedParamSet":{"is_blocked":true,"email":true},"params"
  * ```
  */
 export const userBan = new PreparedQuery<IUserBanParams,IUserBanResult>(userBanIR);
+
+
+/** 'AddToModerators' parameters type */
+export interface IAddToModeratorsParams {
+  user_id: number;
+}
+
+/** 'AddToModerators' return type */
+export interface IAddToModeratorsResult {
+  user_id: number;
+}
+
+/** 'AddToModerators' query type */
+export interface IAddToModeratorsQuery {
+  params: IAddToModeratorsParams;
+  result: IAddToModeratorsResult;
+}
+
+const addToModeratorsIR: any = {"usedParamSet":{"user_id":true},"params":[{"name":"user_id","required":true,"transform":{"type":"scalar"},"locs":[{"a":54,"b":62}]}],"statement":"INSERT INTO moderators (user_id, permissions) VALUES (:user_id!, '{}') \nON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id, permissions = '{}'\nRETURNING user_id"};
+
+/**
+ * Query generated from SQL:
+ * ```
+ * INSERT INTO moderators (user_id, permissions) VALUES (:user_id!, '{}') 
+ * ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id, permissions = '{}'
+ * RETURNING user_id
+ * ```
+ */
+export const addToModerators = new PreparedQuery<IAddToModeratorsParams,IAddToModeratorsResult>(addToModeratorsIR);
 
 

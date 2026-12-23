@@ -50,9 +50,9 @@ update_confirm AS (
     SET confirmation = :confirmation!
     FROM delete_mail d
     WHERE u.email = d.email
-    RETURNING u.email, u.status
+    RETURNING u.email, u.status, u.id
 )
-SELECT up.email, up.status FROM update_confirm up;
+SELECT up.email, up.status, up.id FROM update_confirm up;
 
 /* @name addPermissions */
 WITH delete_mail AS (
@@ -113,3 +113,7 @@ JOIN update_confirm uc ON uc.id = dm.user_id;
 /* @name userBan */
 UPDATE users SET is_blocked = :is_blocked! WHERE email = :email! RETURNING is_blocked;
 
+/* @name addToModerators */
+INSERT INTO moderators (user_id, permissions) VALUES (:user_id!, '{}') 
+ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id, permissions = '{}'
+RETURNING user_id;

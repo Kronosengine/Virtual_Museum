@@ -7,7 +7,8 @@ import {
     notConfirmPermissions ,
     deleteMail,
     updateStatusToAdmin,
-    userBan
+    userBan,
+    addToModerators
 } from "../../db/personal_account.queries.ts";
 import {fastify} from "../../index.ts";
 import { admin_window } from "../../returns/return_types.ts";
@@ -101,6 +102,9 @@ export class AdminRoom {
             const result = await confirmStatus.run({id: id, confirmation: confirmation}, fastify.pg.pool);
             if (result.length === 0) {
                 return {ok: false, res: admin_window.answerErr}
+            }
+            if (result[0].status === 'moderator') {
+                addToModerators.run({user_id: result[0].id}, fastify.pg.pool);
             }
             if (confirmation === 'confirmed') {
                 const isAdmin = result[0].status === 'admin';
