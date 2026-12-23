@@ -2,19 +2,19 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// Меняет вид кнопки: обычный, при наведении, при нажатии.
-// Если спрайт для состояния не задан, кнопка просто затемняется.
-// Повесить на объект кнопки (там, где компонент Image).
-// У компонента Button поставьте Transition = None, чтобы он не мешал.
+// РњРµРЅСЏРµС‚ РІРёРґ РєРЅРѕРїРєРё: РѕР±С‹С‡РЅС‹Р№, РїСЂРё РЅР°РІРµРґРµРЅРёРё, РїСЂРё РЅР°Р¶Р°С‚РёРё.
+// Р•СЃР»Рё СЃРїСЂР°Р№С‚ РґР»СЏ СЃРѕСЃС‚РѕСЏРЅРёСЏ РЅРµ Р·Р°РґР°РЅ, РєРЅРѕРїРєР° РїСЂРѕСЃС‚Рѕ Р·Р°С‚РµРјРЅСЏРµС‚СЃСЏ.
+// РџРѕРІРµСЃРёС‚СЊ РЅР° РѕР±СЉРµРєС‚ РєРЅРѕРїРєРё (С‚Р°Рј, РіРґРµ РєРѕРјРїРѕРЅРµРЅС‚ Image).
+// РЈ РєРѕРјРїРѕРЅРµРЅС‚Р° Button РїРѕСЃС‚Р°РІСЊС‚Рµ Transition = None, С‡С‚РѕР±С‹ РѕРЅ РЅРµ РјРµС€Р°Р».
 [RequireComponent(typeof(Image))]
 public class SpriteButton : MonoBehaviour,
     IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
 {
-    public Sprite normal;    // можно оставить пустым: возьмётся спрайт, который уже стоит в Image
-    public Sprite hover;     // можно оставить пустым: будет затемнение
-    public Sprite pressed;   // можно оставить пустым: будет сильное затемнение
+    public Sprite normal;    // РјРѕР¶РЅРѕ РѕСЃС‚Р°РІРёС‚СЊ РїСѓСЃС‚С‹Рј: РІРѕР·СЊРјС‘С‚СЃСЏ СЃРїСЂР°Р№С‚, РєРѕС‚РѕСЂС‹Р№ СѓР¶Рµ СЃС‚РѕРёС‚ РІ Image
+    public Sprite hover;     // РјРѕР¶РЅРѕ РѕСЃС‚Р°РІРёС‚СЊ РїСѓСЃС‚С‹Рј: Р±СѓРґРµС‚ Р·Р°С‚РµРјРЅРµРЅРёРµ
+    public Sprite pressed;   // РјРѕР¶РЅРѕ РѕСЃС‚Р°РІРёС‚СЊ РїСѓСЃС‚С‹Рј: Р±СѓРґРµС‚ СЃРёР»СЊРЅРѕРµ Р·Р°С‚РµРјРЅРµРЅРёРµ
 
-    [Range(0.5f, 1f)] public float hoverDarken = 0.85f;     // 1 = без затемнения
+    [Range(0.5f, 1f)] public float hoverDarken = 0.85f;     // 1 = Р±РµР· Р·Р°С‚РµРјРЅРµРЅРёСЏ
     [Range(0.4f, 1f)] public float pressedDarken = 0.7f;
 
     private Image image;
@@ -29,7 +29,7 @@ public class SpriteButton : MonoBehaviour,
 
     void OnDisable()
     {
-        // чтобы кнопка не осталась «нажатой» после закрытия окна
+        // С‡С‚РѕР±С‹ РєРЅРѕРїРєР° РЅРµ РѕСЃС‚Р°Р»Р°СЃСЊ В«РЅР°Р¶Р°С‚РѕР№В» РїРѕСЃР»Рµ Р·Р°РєСЂС‹С‚РёСЏ РѕРєРЅР°
         isOver = false;
         isDown = false;
         if (image != null) Refresh();
@@ -55,6 +55,6 @@ public class SpriteButton : MonoBehaviour,
         }
 
         image.sprite = s;
-        image.color = new Color(k, k, k, 1f);   // Image.color умножается на спрайт, поэтому серый цвет затемняет картинку
+        image.color = new Color(k, k, k, 1f);   // Image.color СѓРјРЅРѕР¶Р°РµС‚СЃСЏ РЅР° СЃРїСЂР°Р№С‚, РїРѕСЌС‚РѕРјСѓ СЃРµСЂС‹Р№ С†РІРµС‚ Р·Р°С‚РµРјРЅСЏРµС‚ РєР°СЂС‚РёРЅРєСѓ
     }
 }

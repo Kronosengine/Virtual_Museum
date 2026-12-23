@@ -21,10 +21,10 @@ public class Forgot : MonoBehaviour
     [SerializeField] private GameObject windowCode;
     private readonly string[] returns =
     {
-        "Заполните это поле",
-        "Ошибка сервера",
-        "Неверный формат почты",
-        "Пользователь не найден"
+        "Р—Р°РїРѕР»РЅРёС‚Рµ СЌС‚Рѕ РїРѕР»Рµ",
+        "РћС€РёР±РєР° СЃРµСЂРІРµСЂР°",
+        "РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ РїРѕС‡С‚С‹",
+        "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ"
     };
     private void ClearAll()
     {
@@ -88,7 +88,7 @@ public class Forgot : MonoBehaviour
             }
             else
             {
-                if (response.res == "Неверный формат почты" || response.res == "Пользователь не найден")
+                if (response.res == "РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ РїРѕС‡С‚С‹" || response.res == "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ")
                 {
                     emailError.text = response.res;
                 }

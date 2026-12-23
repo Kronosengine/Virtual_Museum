@@ -23,10 +23,10 @@ public class Registration : MonoBehaviour
     [SerializeField] private GameObject windowCode;
     private readonly string[] returns =
     {
-        "Заполните это поле",
-        "Ошибка сервера",
-        "Неверный формат почты",
-        "Пользователь уже существует"
+        "Р—Р°РїРѕР»РЅРёС‚Рµ СЌС‚Рѕ РїРѕР»Рµ",
+        "РћС€РёР±РєР° СЃРµСЂРІРµСЂР°",
+        "РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ РїРѕС‡С‚С‹",
+        "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚"
     };
     private void ClearAll()
     {
@@ -88,7 +88,7 @@ public class Registration : MonoBehaviour
             StandartResponse response = await AskServer();
             if (!response.ok)
             {
-                if (response.res == "Неверный формат почты" || response.res == "Пользователь уже существует")
+                if (response.res == "РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ РїРѕС‡С‚С‹" || response.res == "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚")
                 {
                     usernameError.text = response.res;
                 }
@@ -128,7 +128,7 @@ public class Registration : MonoBehaviour
         RegistrationData regData = new RegistrationData() { name = name.text, 
                                                         email = email.text, 
                                                         password = password.text, 
-                                                        status = status.text.Replace("Модератор", "moderator").Replace("Админ", "admin") };
+                                                        status = status.text.Replace("РњРѕРґРµСЂР°С‚РѕСЂ", "moderator").Replace("РђРґРјРёРЅ", "admin") };
         return await GetResponse.FullResponse<RegistrationData, StandartResponse>("registration", regData);
     }
 }

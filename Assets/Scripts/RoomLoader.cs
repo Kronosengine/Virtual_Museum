@@ -70,14 +70,18 @@ public class RoomLoader : MonoBehaviour
 
         // Все объекты грузятся параллельно
         List<Task> tasks = new List<Task>();
-        foreach (ObjectData obj in data.objects)
-            tasks.Add(SpawnObject(obj, root));
+        if (data.objects != null)
+            foreach (ObjectData obj in data.objects)
+                tasks.Add(SpawnObject(obj, root));
         await Task.WhenAll(tasks);
         if (root == null) return false;
 
+        Physics.SyncTransforms();
         SetPlayerControl(true);
         if (RoomChanged != null) RoomChanged();
-        Debug.Log("Комната готова: " + data.title + " (" + data.objects.Length + " объектов, " + data.lights.Length + " ламп)");
+        int objCount = data.objects != null ? data.objects.Length : 0;
+        int lightCount = data.lights != null ? data.lights.Length : 0;
+        Debug.Log("Комната готова: " + data.title + " (" + objCount + " объектов, " + lightCount + " ламп)");
         return true;
     }
 
@@ -390,6 +394,7 @@ public class RoomLoader : MonoBehaviour
             ApplyTransform(zone.transform, o);
             zone.AddComponent<BoxCollider>();      // единичный куб, размер задаётся через scale
             zone.AddComponent<RoomObject>().data = o;
+            Physics.SyncTransforms();
             return;
         }
 
@@ -401,6 +406,7 @@ public class RoomLoader : MonoBehaviour
             furniture.transform.SetParent(root, false);
             ApplyTransform(furniture.transform, o);
             furniture.AddComponent<RoomObject>().data = o;
+            Physics.SyncTransforms();
             return;
         }
 
@@ -421,6 +427,7 @@ public class RoomLoader : MonoBehaviour
         }
 
         go.AddComponent<RoomObject>().data = o;
+        Physics.SyncTransforms();
     }
 
     // Настоящая 3D-модель из .glb (с сервера, в памяти)
@@ -450,21 +457,65 @@ public class RoomLoader : MonoBehaviour
         AddColliderFromBounds(go);            // считаем границы, пока трансформ единичный
         ApplyTransform(go.transform, o);
         go.AddComponent<RoomObject>().data = o;
+        Physics.SyncTransforms();
         return true;
     }
 
-    // Коробка-коллайдер по размерам модели
+    // Коробка-коллайдер по размерам модели (считаем в локальном пространстве go без опоры на PhysX-кэш)
     void AddColliderFromBounds(GameObject go)
     {
-        Renderer[] renderers = go.GetComponentsInChildren<Renderer>();
-        if (renderers.Length == 0) return;
+        Bounds localBounds = new Bounds();
+        bool hasBounds = false;
 
-        Bounds b = renderers[0].bounds;
-        for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+        MeshFilter[] filters = go.GetComponentsInChildren<MeshFilter>();
+        foreach (MeshFilter mf in filters)
+        {
+            Mesh mesh = mf.sharedMesh;
+            if (mesh == null) continue;
+            Bounds mb = mesh.bounds;
+            Vector3 c = mb.center;
+            Vector3 e = mb.extents;
+            if (!IsFinite(c) || !IsFinite(e)) continue;
+
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new Vector3(
+                    c.x + ((i & 1) != 0 ? e.x : -e.x),
+                    c.y + ((i & 2) != 0 ? e.y : -e.y),
+                    c.z + ((i & 4) != 0 ? e.z : -e.z));
+                Vector3 worldPt = mf.transform.TransformPoint(corner);
+                Vector3 localPt = go.transform.InverseTransformPoint(worldPt);
+                if (!IsFinite(localPt)) continue;
+
+                if (!hasBounds) { localBounds = new Bounds(localPt, Vector3.zero); hasBounds = true; }
+                else localBounds.Encapsulate(localPt);
+            }
+        }
+
+        if (!hasBounds)
+        {
+            Renderer[] renderers = go.GetComponentsInChildren<Renderer>();
+            foreach (Renderer r in renderers)
+            {
+                Bounds rb = r.bounds;
+                if (!IsFinite(rb.center) || !IsFinite(rb.size)) continue;
+                Vector3 lc = go.transform.InverseTransformPoint(rb.center);
+                if (!hasBounds) { localBounds = new Bounds(lc, rb.size); hasBounds = true; }
+                else localBounds.Encapsulate(new Bounds(lc, rb.size));
+            }
+        }
 
         BoxCollider col = go.AddComponent<BoxCollider>();
-        col.center = go.transform.InverseTransformPoint(b.center);
-        col.size = b.size;
+        if (hasBounds && IsFinite(localBounds.center) && IsFinite(localBounds.size))
+        {
+            col.center = localBounds.center;
+            col.size = Vector3.Max(localBounds.size, Vector3.one * 0.05f);
+        }
+        else
+        {
+            col.center = new Vector3(0f, 0.25f, 0f);
+            col.size = new Vector3(0.5f, 0.5f, 0.5f);
+        }
     }
 
     // Загрузка картинки из StreamingAssets (или по ссылке)
@@ -556,6 +607,15 @@ public class RoomLoader : MonoBehaviour
 
         foreach (RoomObject ro in root.GetComponentsInChildren<RoomObject>())
             if (ro.data == o) return ro;
+
+        // Если объект так и не создался, убираем его из Data.objects
+        if (Data != null && Data.objects != null)
+        {
+            List<ObjectData> cleaned = new List<ObjectData>();
+            foreach (ObjectData item in Data.objects)
+                if (item != o) cleaned.Add(item);
+            Data.objects = cleaned.ToArray();
+        }
         return null;
     }
 
@@ -595,9 +655,24 @@ public class RoomLoader : MonoBehaviour
 
     void ApplyTransform(Transform t, ObjectData o)
     {
-        t.localPosition = ToVector3(o.pos);
-        t.localEulerAngles = ToVector3(o.rot);
-        t.localScale = ToVector3(o.scale, Vector3.one);
+        Vector3 pos = ToVector3(o.pos);
+        Vector3 rot = ToVector3(o.rot);
+        Vector3 scale = ToVector3(o.scale, Vector3.one);
+
+        t.localPosition = IsFinite(pos) ? pos : Vector3.zero;
+        t.localEulerAngles = IsFinite(rot) ? rot : Vector3.zero;
+        if (!IsFinite(scale)) scale = Vector3.one;
+        scale.x = Mathf.Max(0.01f, Mathf.Abs(scale.x));
+        scale.y = Mathf.Max(0.01f, Mathf.Abs(scale.y));
+        scale.z = Mathf.Max(0.01f, Mathf.Abs(scale.z));
+        t.localScale = scale;
+    }
+
+    static bool IsFinite(Vector3 v)
+    {
+        return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+            && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+            && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
     }
 
     void SetPlayerControl(bool enabled)

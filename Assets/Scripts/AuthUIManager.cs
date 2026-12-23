@@ -3,18 +3,18 @@ using UnityEngine.UI;
 
 public class AuthUIManager : MonoBehaviour
 {
-    [Header("Окна и затемнение")]
+    [Header("РћРєРЅР° Рё Р·Р°С‚РµРјРЅРµРЅРёРµ")]
     [SerializeField] private GameObject windowLogin;
     [SerializeField] private GameObject windowRegister;
     [SerializeField] private GameObject windowForgot;
-    [SerializeField] private GameObject dimBackground; // Объект Dim
+    [SerializeField] private GameObject dimBackground; // РћР±СЉРµРєС‚ Dim
 
-    [Header("Кнопки переключения")]
-    [SerializeField] private Button topPanelLoginButton;  // Кнопка "Вход" на верхней панели (в Panel)
-    [SerializeField] private Button buttonToRegister;     // В WindowLogin -> ButtonReg
-    [SerializeField] private Button buttonToForgot;       // В WindowLogin -> ButtonForgot
-    [SerializeField] private Button buttonRegisterToLog;  // В WindowRegister -> ButtonToLog
-    [SerializeField] private Button buttonForgotToLog;    // В WindowForgot -> ButtonBackToLog
+    [Header("РљРЅРѕРїРєРё РїРµСЂРµРєР»СЋС‡РµРЅРёСЏ")]
+    [SerializeField] private Button topPanelLoginButton;  // РљРЅРѕРїРєР° "Р’С…РѕРґ" РЅР° РІРµСЂС…РЅРµР№ РїР°РЅРµР»Рё (РІ Panel)
+    [SerializeField] private Button buttonToRegister;     // Р’ WindowLogin -> ButtonReg
+    [SerializeField] private Button buttonToForgot;       // Р’ WindowLogin -> ButtonForgot
+    [SerializeField] private Button buttonRegisterToLog;  // Р’ WindowRegister -> ButtonToLog
+    [SerializeField] private Button buttonForgotToLog;    // Р’ WindowForgot -> ButtonBackToLog
 
     private void Start()
     {
@@ -33,13 +33,13 @@ public class AuthUIManager : MonoBehaviour
         if (buttonForgotToLog != null)
             buttonForgotToLog.onClick.AddListener(OpenLogin);
 
-        // При старте ничего не открываем — ждём нажатия на кнопку в верхней панели
+        // РџСЂРё СЃС‚Р°СЂС‚Рµ РЅРёС‡РµРіРѕ РЅРµ РѕС‚РєСЂС‹РІР°РµРј вЂ” Р¶РґС‘Рј РЅР°Р¶Р°С‚РёСЏ РЅР° РєРЅРѕРїРєСѓ РІ РІРµСЂС…РЅРµР№ РїР°РЅРµР»Рё
         CloseAllWindows();
     }
 
     private void Update()
     {
-        // Если нажали Escape и при этом открыто хотя бы одно из окон — закрываем всё
+        // Р•СЃР»Рё РЅР°Р¶Р°Р»Рё Escape Рё РїСЂРё СЌС‚РѕРј РѕС‚РєСЂС‹С‚Рѕ С…РѕС‚СЏ Р±С‹ РѕРґРЅРѕ РёР· РѕРєРѕРЅ вЂ” Р·Р°РєСЂС‹РІР°РµРј РІСЃС‘
         if (Input.GetKeyDown(KeyCode.Escape) && IsAnyWindowOpen())
         {
             CloseAllWindows();

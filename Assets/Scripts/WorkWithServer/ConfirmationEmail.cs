@@ -18,11 +18,11 @@ public class ConfirmationEmail : MonoBehaviour
     public static ConfirmationEmail Instance { get; private set; }
     private readonly string[] returns =
     {
-        "Заполните это поле",
-        "Ошибка сервера",
-        "Неверный формат кода",
-        "Неверный код",
-        "Поле кода должно быть заполнено"
+        "Р—Р°РїРѕР»РЅРёС‚Рµ СЌС‚Рѕ РїРѕР»Рµ",
+        "РћС€РёР±РєР° СЃРµСЂРІРµСЂР°",
+        "РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ РєРѕРґР°",
+        "РќРµРІРµСЂРЅС‹Р№ РєРѕРґ",
+        "РџРѕР»Рµ РєРѕРґР° РґРѕР»Р¶РЅРѕ Р±С‹С‚СЊ Р·Р°РїРѕР»РЅРµРЅРѕ"
     };
     private void Awake()
     {
@@ -176,11 +176,11 @@ public class ConfirmationEmail : MonoBehaviour
                 : await CheckCodeIfFromLogin();
             if (!result.ok)
             {
-                if (result.res == "Поле кода должно быть заполнено")
+                if (result.res == "РџРѕР»Рµ РєРѕРґР° РґРѕР»Р¶РЅРѕ Р±С‹С‚СЊ Р·Р°РїРѕР»РЅРµРЅРѕ")
                 {
                     codeError.text = returns[0];
                 }
-                else if (result.res == "Неверный код" || result.res == "Неверный формат кода" || result.res == "Код устарел")
+                else if (result.res == "РќРµРІРµСЂРЅС‹Р№ РєРѕРґ" || result.res == "РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ РєРѕРґР°" || result.res == "РљРѕРґ СѓСЃС‚Р°СЂРµР»")
                 {
                     codeError.text = result.res;
                 }

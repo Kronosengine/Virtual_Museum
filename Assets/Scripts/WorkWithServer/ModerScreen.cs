@@ -42,27 +42,34 @@ public class ModerScreen : MonoBehaviour
     {
         ShowNotification.Instance?.Hide();
         moderWindow.SetActive(false);
+        if (toolsButton != null)
+        {
+            toolsButton.gameObject.SetActive(Session.IsManager);
+        }
     }
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (moderWindow != null && moderWindow.activeSelf && Input.GetKeyDown(KeyCode.Escape))
         {
             CloseWindow();
         }
     }
     private void CloseAcc()
     {
-        CloseWindow();
         GetUserData.UserData = null;
         Data.IsInAccount = false;
+        Session.Clear();
+        RoomEditor.Instance?.OnAccountLogout();
+        Login.ResetLoginButtonSprite();
+        CloseWindow();
         loginWindow.SetActive(true);
     }
     private async void OpenWindowClick(bool open)
     {
-        if (!open || GetUserData.UserData.status != "moderator") { return; }
+        if (!open || GetUserData.UserData == null || !string.Equals(GetUserData.UserData.status, "moderator", StringComparison.OrdinalIgnoreCase)) { return; }
         Debug.Log(open);
         Debug.Log(GetUserData.UserData.status);
-        toolsButton.gameObject.SetActive(false);
+        if (toolsButton != null) toolsButton.gameObject.SetActive(false);
         name.text = GetUserData.UserData.name;
         email.text = GetUserData.UserData.email;
         selectedKeys = new List<string>();
@@ -111,6 +118,8 @@ public class ModerScreen : MonoBehaviour
             Debug.Log($"hello: {allKeys.permission}");
             Debug.Log($"hello: {currentKeys.permission}");
             this.currentKeys = currentKeys.permission;
+            Session.SetPermissions(currentKeys.permission);
+            if (allKeys.permission == null) { return; }
             foreach (var key in allKeys.permission)
             {
                 GameObject newPrefab = Instantiate(prefab, prefabsConteiner, false);
@@ -135,7 +144,7 @@ public class ModerScreen : MonoBehaviour
         catch (Exception ex)
         {
             Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
         finally
         {
@@ -150,13 +159,14 @@ public class ModerScreen : MonoBehaviour
             if (!response.ok)
             {
                 await ShowNotification.Instance?.Show(response.res);
+                return;
             }
-            await ShowNotification.Instance?.Show("Заявка отправлена");
+            await ShowNotification.Instance?.Show("Р—Р°СЏРІРєР° РѕС‚РїСЂР°РІР»РµРЅР°");
         }
         catch (Exception ex)
         {
             Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
     }
     private async Task SendUpdateStatus()
@@ -168,13 +178,14 @@ public class ModerScreen : MonoBehaviour
             if (!response.ok)
             {
                 await ShowNotification.Instance?.Show(response.res);
+                return;
             }
-            await ShowNotification.Instance?.Show("Заявка отправлена");
+            await ShowNotification.Instance?.Show("Р—Р°СЏРІРєР° РѕС‚РїСЂР°РІР»РµРЅР°");
         }
         catch (Exception ex)
         {
             Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
         finally
         {

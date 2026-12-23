@@ -57,14 +57,43 @@ public static class ModelStore
         }
     }
 
+    public static Task<bool> ReloadManifest()
+    {
+        return LoadManifest();
+    }
+
     // Модели ровно из одной папки (relDir вида "Models/Items"), без вложенных
     public static List<string> ListFiles(string relDir)
     {
         List<string> result = new List<string>();
-        if (files == null) return result;
+        if (files == null || string.IsNullOrEmpty(relDir)) return result;
+        string target = relDir.Replace('\\', '/').TrimEnd('/');
         foreach (string f in files)
-            if (f.Substring(0, f.LastIndexOf('/')) == relDir) result.Add(f);
+        {
+            int slash = f.LastIndexOf('/');
+            if (slash < 0) continue;
+            if (string.Equals(f.Substring(0, slash), target, StringComparison.OrdinalIgnoreCase))
+                result.Add(f);
+        }
         return result;
+    }
+
+    // Все подпапки первого уровня внутри Models (например "Models/Furniture", "Models/Awards")
+    public static List<string> ListSubfolders()
+    {
+        HashSet<string> dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<string> ordered = new List<string>();
+        if (files == null) return ordered;
+        foreach (string f in files)
+        {
+            int slash = f.LastIndexOf('/');
+            if (slash <= 0) continue;
+            string dir = f.Substring(0, slash);
+            if (string.Equals(dir, "Models", StringComparison.OrdinalIgnoreCase)) continue;
+            if (dirs.Add(dir)) ordered.Add(dir);
+        }
+        ordered.Sort(StringComparer.OrdinalIgnoreCase);
+        return ordered;
     }
 
     public static Task<byte[]> GetBytes(string rel)

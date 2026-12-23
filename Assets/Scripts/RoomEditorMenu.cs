@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -5,19 +6,21 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using UnityEngine;
 
-// Каталог редактора (вторая половина RoomEditor): панель справа с плитками-превью, как в играх про расстановку.
-// Открывается клавишей Tab, пока включён режим правки. Курсор в это время свободен, управляется мышкой.
+// Каталог редактора (вторая половина RoomEditor): панель справа с плитками-превью.
+// Открывается кнопкой «Инструменты» или клавишей Tab, пока включён режим правки. Курсор в это время свободен.
 //
-// Вкладка «Предметы»: мебель, экспозиция, фигуры и все модели из папки Models/Items, у каждого картинка-превью.
-//   Нажали на плитку -> панель закрывается, предмет «в руке», ЛКМ ставит, ПКМ отменяет.
-// Вкладка «Комнаты»: размер и вход текущей комнаты, создание новой из модели, переход, привязка к картине-порталу, удаление.
+// Вкладка «Предметы»: 3D-столы (Models/Furniture), награды и кубки (Models/Awards), загруженные модели (Models/load_models),
+//   базовая мебель, экспозиция и фигуры. Нажали на плитку -> панель закрывается, предмет «в руке», ЛКМ ставит, ПКМ отменяет.
+// Вкладка «Комнаты»: доступ по ключам, размер и вход текущей комнаты, создание новой из модели, переход, привязка к картине-порталу, удаление.
 public partial class RoomEditor
 {
     private enum MenuTab { Items, Rooms }
+    private enum ItemFilter { All, Furniture3D, Awards3D, Uploaded, Basic }
 
     private class Entry
     {
         public string category = "";
+        public ItemFilter filterGroup = ItemFilter.Basic;
         public string title;
         public string baseId;
         public string type = "furniture";
@@ -32,6 +35,7 @@ public partial class RoomEditor
 
     private bool menuOpen;
     private MenuTab tab = MenuTab.Items;
+    private ItemFilter itemFilter = ItemFilter.All;
     private Vector2 scrollItems, scrollRooms;
     private readonly List<Entry> allItems = new List<Entry>();         // предметы всех категорий в порядке показа
     private readonly List<Entry> roomModelEntries = new List<Entry>();
@@ -39,24 +43,21 @@ public partial class RoomEditor
 
     private PreviewRenderer previews;
     private bool previewing;
+    private bool refreshingCatalog;
 
     private Entry newRoomModel;                 // выбранная модель для новой комнаты
     private string newRoomTitle = "", newRoomId = "";
     private string confirmDeleteId;             // комната, у которой нажали «Удалить» один раз
     private string menuMessage = "";
-    private string heightText = "3";            // желаемая высота комнаты в метрах
+    private string heightText = "4.8";          // желаемая высота комнаты в метрах
 
     private float menuInnerWidth = 500f;
-    private GUIStyle tileTitleStyle, tileBigStyle, headerStyle;
+    private GUIStyle tileTitleStyle, tileBigStyle, headerStyle, filterStyle;
 
     // ---------- открытие и закрытие ----------
 
     async void OpenMenu()
     {
-        if (!ModelStore.ManifestLoaded) await ModelStore.LoadManifest();   // список моделей с сервера
-        await ContentStore.SyncRooms();                                    // актуальные JSON комнат с сервера (в том числе созданные другими)
-        RefreshCatalog();
-        BuildPreviews();
         menuOpen = true;
         menuMessage = "";
         confirmDeleteId = null;
@@ -64,15 +65,49 @@ public partial class RoomEditor
         if (movement != null) movement.enabled = false;   // иначе клик по панели снова захватит курсор
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+
+        RefreshCatalog();
+
+        await Session.RefreshPermissionsAsync();
+        if (!ModelStore.ManifestLoaded) await ModelStore.LoadManifest();   // список моделей с сервера
+        await ContentStore.SyncRooms();                                    // актуальные JSON комнат с сервера
+        if (this == null || !menuOpen) return;
+
+        RefreshCatalog();
+        BuildPreviews();
     }
 
-    void CloseMenu()
+    async void RefreshFromServer()
+    {
+        if (refreshingCatalog) return;
+        refreshingCatalog = true;
+        menuMessage = "Обновляю список моделей, комнат и ключей с сервера...";
+        try
+        {
+            await Session.RefreshPermissionsAsync();
+            await ModelStore.ReloadManifest();
+            await ContentStore.SyncRooms();
+            if (this == null) return;
+            RefreshCatalog();
+            BuildPreviews();
+            menuMessage = "Каталог обновлён.";
+        }
+        finally
+        {
+            refreshingCatalog = false;
+        }
+    }
+
+    void CloseMenu(bool relockCursor = true)
     {
         if (!menuOpen) return;
         menuOpen = false;
-        if (movement != null) movement.enabled = true;
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        if (relockCursor)
+        {
+            if (movement != null) movement.enabled = true;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
     }
 
     void Defer(System.Action a)
@@ -84,12 +119,42 @@ public partial class RoomEditor
 
     static Entry Furniture(string title, string shape, Color color)
     {
-        return new Entry { category = "Мебель", title = title, baseId = shape, shape = shape, color = color };
+        return new Entry { category = "Базовая мебель", filterGroup = ItemFilter.Basic, title = title, baseId = shape, shape = shape, color = color };
     }
 
     static Entry Shape(string title, string shape, Color color, Vector3 scale)
     {
-        return new Entry { category = "Фигуры", title = title, baseId = shape, shape = shape, color = color, scale = scale };
+        return new Entry { category = "Фигуры", filterGroup = ItemFilter.Basic, title = title, baseId = shape, shape = shape, color = color, scale = scale };
+    }
+
+    static string FriendlyModelTitle(string fileNameWithoutExt)
+    {
+        string s = fileNameWithoutExt ?? "";
+        if (s.StartsWith("Table_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(6);
+        else if (s.StartsWith("Trophy_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
+        else if (s.StartsWith("Example_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
+        return s.Replace('_', ' ');
+    }
+
+    void AddServerModels(string folder, string categoryTitle, ItemFilter group, string objType, Color accent)
+    {
+        foreach (string rel in ModelStore.ListFiles(folder))
+        {
+            string rawName = Path.GetFileNameWithoutExtension(rel);
+            string display = FriendlyModelTitle(rawName);
+            allItems.Add(new Entry
+            {
+                category = categoryTitle,
+                filterGroup = group,
+                title = display,
+                baseId = rawName,
+                type = objType,
+                model = rel,
+                label = objType == "interactive" ? display : null,
+                info = objType == "interactive" ? "Описание экспоната появится позже." : null,
+                color = accent
+            });
+        }
     }
 
     void RefreshCatalog()
@@ -97,7 +162,28 @@ public partial class RoomEditor
         allItems.Clear();
         roomModelEntries.Clear();
 
-        allItems.Add(Furniture("Стол", "table", new Color(0.62f, 0.44f, 0.27f)));
+        // 1. 3D-модели с сервера: столы/мебель, награды/кубки, загруженные пользователем и прочие папки
+        AddServerModels("Models/Furniture", "Столы и мебель (3D)", ItemFilter.Furniture3D, "furniture", new Color(0.68f, 0.50f, 0.32f));
+        AddServerModels("Models/Awards", "Кубки и награды (3D)", ItemFilter.Awards3D, "interactive", new Color(0.92f, 0.74f, 0.28f));
+        AddServerModels("Models/load_models", "Загруженные модели", ItemFilter.Uploaded, "furniture", new Color(0.45f, 0.80f, 0.72f));
+        AddServerModels("Models/Items", "Модели (Items)", ItemFilter.Uploaded, "furniture", new Color(0.55f, 0.80f, 0.60f));
+
+        // Подхватим любые дополнительные папки с предметами на сервере (кроме Rooms и уже добавленных)
+        foreach (string dir in ModelStore.ListSubfolders())
+        {
+            if (string.Equals(dir, "Models/Rooms", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(dir, "Models/Furniture", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(dir, "Models/Awards", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(dir, "Models/load_models", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(dir, "Models/Items", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string folderName = dir.Substring(dir.LastIndexOf('/') + 1);
+            AddServerModels(dir, "Модели (" + folderName + ")", ItemFilter.Uploaded, "furniture", new Color(0.55f, 0.75f, 0.85f));
+        }
+
+        // 2. Встроенная базовая мебель, экспозиция и примитивы
+        allItems.Add(Furniture("Стол (базовый)", "table", new Color(0.62f, 0.44f, 0.27f)));
         allItems.Add(Furniture("Стул", "chair", new Color(0.66f, 0.48f, 0.30f)));
         allItems.Add(Furniture("Скамья", "bench", new Color(0.55f, 0.38f, 0.24f)));
         allItems.Add(Furniture("Пьедестал", "pedestal", new Color(0.88f, 0.88f, 0.9f)));
@@ -105,13 +191,13 @@ public partial class RoomEditor
 
         allItems.Add(new Entry
         {
-            category = "Экспозиция", title = "Картина-портал", baseId = "portal", type = "portal", shape = "cube",
+            category = "Экспозиция", filterGroup = ItemFilter.Basic, title = "Картина-портал", baseId = "portal", type = "portal", shape = "cube",
             label = "Новая картина", color = new Color(0.35f, 0.55f, 0.85f),
             scale = new Vector3(3f, 2f, 0.04f), rot = new Vector3(0f, 0f, 180f)
         });
         allItems.Add(new Entry
         {
-            category = "Экспозиция", title = "Информационный стенд", baseId = "stand", type = "interactive", shape = "cube",
+            category = "Экспозиция", filterGroup = ItemFilter.Basic, title = "Информационный стенд", baseId = "stand", type = "interactive", shape = "cube",
             label = "Информационный стенд", info = "Описание появится позже.",
             color = new Color(0.85f, 0.7f, 0.35f), scale = new Vector3(0.8f, 1.2f, 0.12f)
         });
@@ -124,17 +210,11 @@ public partial class RoomEditor
         allItems.Add(Shape("Перегородка", "wall", new Color(0.9f, 0.88f, 0.82f), new Vector3(3f, 2.5f, 0.2f)));
         allItems[allItems.Count - 1].shape = "cube";
 
-        foreach (string rel in ModelStore.ListFiles("Models/Items"))
-        {
-            string name = Path.GetFileNameWithoutExtension(rel);
-            allItems.Add(new Entry { category = "Модели из папки Models/Items", title = name, baseId = name, model = rel, color = new Color(0.55f, 0.8f, 0.6f) });
-        }
-
         // Модели комнат: все .glb в Models и в Models/Rooms
         foreach (string rel in ModelStore.ListFiles("Models"))
-            roomModelEntries.Add(new Entry { title = Path.GetFileNameWithoutExtension(rel), model = rel, color = new Color(0.45f, 0.6f, 0.9f) });
+            roomModelEntries.Add(new Entry { title = FriendlyModelTitle(Path.GetFileNameWithoutExtension(rel)), model = rel, color = new Color(0.45f, 0.6f, 0.9f) });
         foreach (string rel in ModelStore.ListFiles("Models/Rooms"))
-            roomModelEntries.Add(new Entry { title = Path.GetFileNameWithoutExtension(rel), model = rel, color = new Color(0.45f, 0.6f, 0.9f) });
+            roomModelEntries.Add(new Entry { title = FriendlyModelTitle(Path.GetFileNameWithoutExtension(rel)), model = rel, color = new Color(0.45f, 0.6f, 0.9f) });
 
         roomList = ContentStore.ListRooms();
     }
@@ -144,16 +224,27 @@ public partial class RoomEditor
         return e.model != null ? "m:" + e.model : "s:" + e.shape + ":" + e.scale.x + "x" + e.scale.y + "x" + e.scale.z;
     }
 
-    // Рисуем превью по очереди, пока открыт каталог: плитки заполняются картинками одна за другой
+    bool MatchesFilter(Entry e)
+    {
+        return itemFilter == ItemFilter.All || e.filterGroup == itemFilter;
+    }
+
+    // Рисуем превью по очереди, пока открыт каталог: сначала для текущей выбранной вкладки-фильтра
     async void BuildPreviews()
     {
         if (previewing || previews == null) return;
         previewing = true;
         try
         {
-            foreach (Entry e in new List<Entry>(allItems))
+            List<Entry> ordered = new List<Entry>();
+            foreach (Entry e in allItems)
+                if (MatchesFilter(e)) ordered.Add(e);
+            foreach (Entry e in allItems)
+                if (!MatchesFilter(e)) ordered.Add(e);
+
+            foreach (Entry e in ordered)
             {
-                if (previews == null) return;
+                if (previews == null || !menuOpen) return;
                 string key = PreviewKey(e);
                 if (previews.Has(key)) continue;
 
@@ -200,34 +291,59 @@ public partial class RoomEditor
 
     async void SpawnEntry(Entry e)
     {
-        if (loader == null || loader.Data == null) return;
-
-        Vector3 p = cam.position + cam.forward * 3f;
-        ObjectData o = new ObjectData();
-        o.id = UniqueObjectId(e.baseId);
-        o.type = e.type;
-        o.shape = e.shape;
-        o.model = e.model;
-        o.label = e.label;
-        o.info = e.info;
-        o.color = Hex(e.color);
-        o.pos = V(p);
-        o.rot = V(e.rot);
-        o.scale = V(e.scale);
-
-        RoomObject ro = await loader.AddObject(o);
-        if (ro == null)
+        if (loader == null || loader.Data == null || cam == null) return;
+        if (!RequireRoomAccess()) return;
+        if (spawning)
         {
-            ShowToast("Не удалось создать предмет");
+            ShowToast("Подождите, предыдущий предмет ещё загружается...");
             return;
         }
 
-        selected = ro;
-        BeginGrab();            // предмет «в руке»: следует за прицелом, ЛКМ ставит
-        grabIsNew = true;
-        dragHold = false;
-        MarkDirty();
-        ShowToast("ЛКМ — поставить, ПКМ — отмена");
+        spawning = true;
+        try
+        {
+            if (!string.IsNullOrEmpty(e.model))
+                ShowToast("Загружаю модель: " + e.title + "...");
+
+            Vector3 p = cam.position + cam.forward * 3f;
+            ObjectData o = new ObjectData();
+            o.id = UniqueObjectId(e.baseId);
+            o.type = e.type;
+            o.shape = e.shape;
+            o.model = e.model;
+            o.label = e.label;
+            o.info = e.info;
+            o.color = Hex(e.color);
+            o.pos = V(p);
+            o.rot = V(e.rot);
+            o.scale = V(e.scale);
+
+            RoomObject ro = await loader.AddObject(o);
+            if (this == null) return;
+
+            if (ro == null)
+            {
+                ShowToast("Не удалось создать предмет");
+                return;
+            }
+
+            if (!Active || !CanEditCurrentRoom())
+            {
+                loader.RemoveObject(ro);
+                return;
+            }
+
+            selected = ro;
+            BeginGrab();            // предмет «в руке»: следует за прицелом, ЛКМ ставит
+            grabIsNew = true;
+            dragHold = false;
+            MarkDirty();
+            ShowToast("ЛКМ — поставить, ПКМ — отмена");
+        }
+        finally
+        {
+            spawning = false;
+        }
     }
 
     // Переход в другую комнату (несохранённые правки не даём потерять случайно)
@@ -249,6 +365,12 @@ public partial class RoomEditor
 
     void CreateRoom()
     {
+        if (!Session.CanCreateRooms())
+        {
+            menuMessage = "Создание новых комнат доступно администратору.";
+            return;
+        }
+
         string id = (newRoomId ?? "").Trim().ToLower();
         string title = (newRoomTitle ?? "").Trim();
 
@@ -316,6 +438,7 @@ public partial class RoomEditor
 
     void BindRoomToSelected(RoomInfo r)
     {
+        if (!RequireRoomAccess()) return;
         if (selected == null || selected.data == null || selected.data.type != "portal") return;
         selected.data.target = r.id;
         selected.data.label = r.title;
@@ -326,6 +449,12 @@ public partial class RoomEditor
 
     async void DeleteRoomNow(string id)
     {
+        if (!Session.CanDeleteRoom(id))
+        {
+            menuMessage = "Удалять комнаты может только администратор.";
+            confirmDeleteId = null;
+            return;
+        }
         if (id == loader.CurrentRoomId) { menuMessage = "Нельзя удалить комнату, в которой вы находитесь."; confirmDeleteId = null; return; }
         if (id == loader.startRoomId) { menuMessage = "Стартовую комнату удалять нельзя."; confirmDeleteId = null; return; }
 
@@ -339,6 +468,7 @@ public partial class RoomEditor
     // Меняет масштаб модели комнаты, сохраняет и перезагружает комнату (так пересчитываются зоны кафедр и коллайдеры)
     void ApplyRoomScale(float newScale)
     {
+        if (!RequireRoomAccess()) return;
         if (newScale < 0.01f || newScale > 100f) { menuMessage = "Масштаб должен быть от 0.01 до 100."; return; }
 
         loader.SetRoomModelScale(newScale);
@@ -349,8 +479,9 @@ public partial class RoomEditor
 
     void FitRoomHeight()
     {
+        if (!RequireRoomAccess()) return;
         float target;
-        if (!TryParseNumber(heightText, out target) || target < 1f || target > 50f) { menuMessage = "Введите высоту комнаты в метрах, например 3."; return; }
+        if (!TryParseNumber(heightText, out target) || target < 1f || target > 50f) { menuMessage = "Введите высоту комнаты в метрах, например 4.8."; return; }
 
         Bounds b;
         if (!loader.TryGetRoomModelBounds(out b) || b.size.y < 0.0001f) { menuMessage = "У модели комнаты нет видимой геометрии."; return; }
@@ -360,6 +491,7 @@ public partial class RoomEditor
 
     void SetSpawnHere()
     {
+        if (!RequireRoomAccess()) return;
         loader.SetSpawnToPlayer();
         MarkDirty();
         menuMessage = "Вход в комнату теперь здесь. Нажмите Ctrl+S, чтобы сохранить.";
@@ -371,21 +503,23 @@ public partial class RoomEditor
     {
         if (tileTitleStyle != null) return;
 
-        tileTitleStyle = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
+        tileTitleStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
         tileTitleStyle.normal.textColor = Color.white;
 
-        tileBigStyle = new GUIStyle(GUI.skin.label) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        tileBigStyle = new GUIStyle(GUI.skin.label) { fontSize = 44, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         tileBigStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
 
         headerStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold };
         headerStyle.normal.textColor = new Color(0.62f, 0.7f, 0.85f);
+
+        filterStyle = new GUIStyle(GUI.skin.button) { fontSize = 15 };
     }
 
     void DrawMenu(float w, float h, Texture2D white)
     {
         EnsureMenuStyles();
 
-        float pw = Mathf.Min(620f, w * 0.5f);
+        float pw = Mathf.Min(640f, w * 0.52f);
         Rect panel = new Rect(w - pw - 16f, 16f, pw, h - 32f);
         menuInnerWidth = panel.width - 28f - 22f;   // минус поля и полоса прокрутки
 
@@ -396,12 +530,15 @@ public partial class RoomEditor
         GUILayout.BeginArea(new Rect(panel.x + 14f, panel.y + 12f, panel.width - 28f, panel.height - 24f));
 
         GUILayout.BeginHorizontal();
-        GUILayout.Label("КАТАЛОГ", boldStyle);
+        GUILayout.Label("ИНСТРУМЕНТЫ (" + Session.RoleLabel + ")", boldStyle);
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button("Закрыть (Tab)", buttonStyle, GUILayout.Width(170f), GUILayout.Height(36f)))
-            Defer(CloseMenu);
+        if (GUILayout.Button("Обновить", filterStyle, GUILayout.Width(100f), GUILayout.Height(36f)))
+            Defer(RefreshFromServer);
+        if (GUILayout.Button("Закрыть (Tab)", filterStyle, GUILayout.Width(130f), GUILayout.Height(36f)))
+            Defer(() => CloseMenu());
         GUILayout.EndHorizontal();
 
+        GUILayout.Space(4f);
         GUILayout.BeginHorizontal();
         TabButton("Предметы", MenuTab.Items);
         TabButton("Комнаты", MenuTab.Rooms);
@@ -430,10 +567,36 @@ public partial class RoomEditor
         GUI.backgroundColor = Color.white;
     }
 
+    void FilterButton(string text, ItemFilter f)
+    {
+        GUI.backgroundColor = itemFilter == f ? new Color(0.45f, 0.78f, 1f) : Color.white;
+        if (GUILayout.Button(text, filterStyle, GUILayout.Height(30f)))
+            Defer(() => { itemFilter = f; scrollItems = Vector2.zero; BuildPreviews(); });
+        GUI.backgroundColor = Color.white;
+    }
+
     // ---------- вкладка «Предметы» ----------
 
     void DrawItemsTab()
     {
+        bool canEdit = CanEditCurrentRoom();
+        if (!canEdit)
+        {
+            GUI.color = new Color(1f, 0.55f, 0.45f);
+            GUILayout.Label("Нет ключа доступа к комнате «" + CurrentRoomTitle() + "». Размещение предметов здесь заблокировано. Перейдите во вкладку «Комнаты» или запросите ключ в личном кабинете.", labelStyle);
+            GUI.color = Color.white;
+            GUILayout.Space(6f);
+        }
+
+        GUILayout.BeginHorizontal();
+        FilterButton("Все", ItemFilter.All);
+        FilterButton("Столы", ItemFilter.Furniture3D);
+        FilterButton("Награды", ItemFilter.Awards3D);
+        FilterButton("Свои", ItemFilter.Uploaded);
+        FilterButton("Базовые", ItemFilter.Basic);
+        GUILayout.EndHorizontal();
+        GUILayout.Space(6f);
+
         scrollItems = GUILayout.BeginScrollView(scrollItems, false, false, GUILayout.ExpandHeight(true));
 
         GUILayout.Label("Нажмите на предмет: он окажется «в руке». ЛКМ — поставить, ПКМ — отмена.", smallStyle);
@@ -441,34 +604,35 @@ public partial class RoomEditor
 
         string lastCategory = null;
         List<Entry> group = new List<Entry>();
+        int shownCount = 0;
+
         foreach (Entry e in allItems)
         {
+            if (!MatchesFilter(e)) continue;
+            shownCount++;
             if (lastCategory != null && e.category != lastCategory)
             {
-                DrawGroup(lastCategory, group);
+                DrawGroup(lastCategory, group, canEdit);
                 group.Clear();
             }
             lastCategory = e.category;
             group.Add(e);
         }
-        if (group.Count > 0) DrawGroup(lastCategory, group);
+        if (group.Count > 0) DrawGroup(lastCategory, group, canEdit);
 
-        bool hasModels = false;
-        foreach (Entry e in allItems) if (e.model != null) { hasModels = true; break; }
-        if (!hasModels)
+        if (shownCount == 0)
         {
-            GUILayout.Space(8f);
-            GUILayout.Label("МОДЕЛИ ИЗ ПАПКИ MODELS/ITEMS", headerStyle);
-            GUILayout.Label("Пока пусто. Моделей на сервере нет или сервер недоступен.", smallStyle);
+            GUILayout.Space(12f);
+            GUILayout.Label("В этой категории пока нет моделей. Нажмите «Обновить» или загрузите .glb на сервер.", smallStyle);
         }
 
         GUILayout.EndScrollView();
     }
 
-    void DrawGroup(string category, List<Entry> list)
+    void DrawGroup(string category, List<Entry> list, bool canEdit)
     {
         GUILayout.Space(8f);
-        GUILayout.Label(category.ToUpper(), headerStyle);
+        GUILayout.Label(category.ToUpper() + " (" + list.Count + ")", headerStyle);
 
         const int cols = 3;
         const float gap = 10f;
@@ -483,18 +647,23 @@ public partial class RoomEditor
                 Entry e = list[i + k];
                 Rect r = new Rect(row.x + k * (tile + gap), row.y, tile, tileH);
                 RenderTexture preview = previews != null ? previews.Get(PreviewKey(e)) : null;
-                DrawTile(r, e.title, preview, e.color, () => { CloseMenu(); SpawnEntry(e); });
+                DrawTile(r, e.title, preview, e.color, () =>
+                {
+                    if (!RequireRoomAccess()) return;
+                    CloseMenu();
+                    SpawnEntry(e);
+                }, canEdit);
             }
         }
     }
 
     // Плитка: картинка (или цветной квадрат с буквой, пока превью рисуется) и название под ней
-    void DrawTile(Rect r, string title, Texture preview, Color accent, System.Action onClick)
+    void DrawTile(Rect r, string title, Texture preview, Color accent, System.Action onClick, bool enabled = true)
     {
         Texture2D white = Texture2D.whiteTexture;
-        bool hover = r.Contains(Event.current.mousePosition);
+        bool hover = enabled && r.Contains(Event.current.mousePosition);
 
-        GUI.color = hover ? new Color(0.30f, 0.33f, 0.40f, 1f) : new Color(0.16f, 0.17f, 0.21f, 1f);
+        GUI.color = hover ? new Color(0.30f, 0.33f, 0.40f, 1f) : new Color(0.16f, 0.17f, 0.21f, enabled ? 1f : 0.55f);
         GUI.DrawTexture(r, white);
         if (hover)
         {
@@ -509,22 +678,26 @@ public partial class RoomEditor
         Rect img = new Rect(r.x + pad, r.y + pad, r.width - 2f * pad, r.width - 2f * pad);
         if (preview != null)
         {
-            GUI.color = Color.white;
+            GUI.color = enabled ? Color.white : new Color(0.6f, 0.6f, 0.6f, 0.7f);
             GUI.DrawTexture(img, preview, ScaleMode.ScaleToFit, false);
         }
         else
         {
-            GUI.color = Color.Lerp(new Color(0.12f, 0.13f, 0.16f), accent, 0.4f);
+            GUI.color = Color.Lerp(new Color(0.12f, 0.13f, 0.16f), accent, enabled ? 0.45f : 0.2f);
             GUI.DrawTexture(img, white);
-            GUI.color = Color.white;
+            GUI.color = enabled ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.7f);
             string mono = string.IsNullOrEmpty(title) ? "?" : title.Substring(0, 1).ToUpper();
             GUI.Label(img, mono, tileBigStyle);
         }
 
-        GUI.color = Color.white;
+        GUI.color = enabled ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.8f);
         GUI.Label(new Rect(r.x + 4f, img.yMax + 2f, r.width - 8f, 24f), title, tileTitleStyle);
 
-        if (GUI.Button(r, GUIContent.none, GUIStyle.none)) Defer(onClick);
+        if (GUI.Button(r, GUIContent.none, GUIStyle.none))
+        {
+            if (enabled) Defer(onClick);
+            else Defer(() => menuMessage = Session.GetRoomAccessDeniedMessage(CurrentRoomTitle()));
+        }
     }
 
     // ---------- вкладка «Комнаты» ----------
@@ -538,7 +711,11 @@ public partial class RoomEditor
         // --- создание комнаты ---
         GUILayout.Space(14f);
         GUILayout.Label("НОВАЯ КОМНАТА", headerStyle);
-        if (newRoomModel == null)
+        if (!Session.CanCreateRooms())
+        {
+            GUILayout.Label("Создание новых комнат доступно администратору.", smallStyle);
+        }
+        else if (newRoomModel == null)
         {
             GUILayout.Label("Выберите модель комнаты (файлы .glb из папок Models и Models/Rooms):", smallStyle);
             if (roomModelEntries.Count == 0)
@@ -582,7 +759,8 @@ public partial class RoomEditor
         GUILayout.Space(14f);
         GUILayout.Label("ВСЕ КОМНАТЫ", headerStyle);
 
-        bool portalSelected = selected != null && selected.data != null && selected.data.type == "portal";
+        bool canEditCurrent = CanEditCurrentRoom();
+        bool portalSelected = canEditCurrent && selected != null && selected.data != null && selected.data.type == "portal";
         GUILayout.Label(portalSelected
             ? "Выбрана картина-портал: кнопка «Привязать» направит её в нужную комнату."
             : "Чтобы привязать комнату к картине, закройте каталог (Tab), выберите картину (ЛКМ) и откройте каталог снова.", smallStyle);
@@ -591,17 +769,22 @@ public partial class RoomEditor
         {
             RoomInfo room = r;
             bool here = room.id == loader.CurrentRoomId;
+            bool hasAccess = Session.CanEditRoom(room.id, room.title);
+            string accessBadge = Session.IsAdmin ? "   [Админ]" : (hasAccess ? "   [Ключ есть]" : "   [Нет ключа]");
 
             GUILayout.Space(4f);
-            GUILayout.Label(room.title + "   [" + room.id + "]" + (here ? "   — вы здесь" : ""), labelStyle);
+            GUI.color = hasAccess ? new Color(0.75f, 1f, 0.78f) : new Color(0.85f, 0.72f, 0.72f);
+            GUILayout.Label(room.title + "   [" + room.id + "]" + accessBadge + (here ? "   — вы здесь" : ""), labelStyle);
+            GUI.color = Color.white;
+
             GUILayout.BeginHorizontal();
 
             GUI.enabled = !here;
             if (GUILayout.Button("Перейти", buttonStyle, GUILayout.Height(34f))) Defer(() => GoToRoom(room.id));
             GUI.enabled = portalSelected;
             if (GUILayout.Button("Привязать", buttonStyle, GUILayout.Height(34f))) Defer(() => BindRoomToSelected(room));
-            GUI.enabled = true;
 
+            GUI.enabled = Session.CanDeleteRoom(room.id, room.title) && !here && room.id != loader.startRoomId;
             bool confirming = confirmDeleteId == room.id;
             GUI.backgroundColor = confirming ? new Color(1f, 0.45f, 0.4f) : Color.white;
             if (GUILayout.Button(confirming ? "Точно?" : "Удалить", buttonStyle, GUILayout.Height(34f)))
@@ -611,6 +794,7 @@ public partial class RoomEditor
                     else { confirmDeleteId = room.id; menuMessage = "Нажмите «Точно?», чтобы удалить комнату " + room.title + "."; }
                 });
             GUI.backgroundColor = Color.white;
+            GUI.enabled = true;
 
             GUILayout.EndHorizontal();
         }
@@ -618,11 +802,18 @@ public partial class RoomEditor
         GUILayout.EndScrollView();
     }
 
-    // Карточка «Эта комната»: размер модели, подгонка масштаба, точка входа
+    // Карточка «Эта комната»: статус ключа, размер модели, подгонка масштаба, точка входа
     void DrawCurrentRoomCard()
     {
         GUILayout.Label("ЭТА КОМНАТА", headerStyle);
-        string title = loader.Data != null && !string.IsNullOrEmpty(loader.Data.title) ? loader.Data.title : loader.CurrentRoomId;
+        string title = CurrentRoomTitle();
+        bool canEdit = CanEditCurrentRoom();
+
+        GUI.color = canEdit ? new Color(0.6f, 1f, 0.65f) : new Color(1f, 0.55f, 0.45f);
+        GUILayout.Label(Session.IsAdmin
+            ? "Доступ: администратор (полный доступ)"
+            : (canEdit ? "Доступ: есть ключ к комнате «" + title + "»" : "Доступ: нет ключа к комнате «" + title + "» (только просмотр)"), smallStyle);
+        GUI.color = Color.white;
 
         Bounds b;
         bool hasBounds = loader.TryGetRoomModelBounds(out b);
@@ -641,6 +832,7 @@ public partial class RoomEditor
             else if (b.size.y > 15f)
                 GUILayout.Label("Потолок выше 15 м: игрок будет казаться крошечным. Возможно, комнату нужно уменьшить.", smallStyle);
 
+            GUI.enabled = canEdit;
             GUILayout.BeginHorizontal();
             GUILayout.Label("Высота комнаты, м:", smallStyle, GUILayout.Width(150f));
             heightText = GUILayout.TextField(heightText, 6, fieldStyle, GUILayout.Width(80f), GUILayout.Height(34f));
@@ -656,8 +848,11 @@ public partial class RoomEditor
             if (GUILayout.Button("×10", buttonStyle, GUILayout.Height(32f))) Defer(() => ApplyRoomScale(loader.RoomModelScale * 10f));
             GUILayout.EndHorizontal();
             GUILayout.Label("Масштаб сразу сохраняется, комната перезагрузится.", smallStyle);
+            GUI.enabled = true;
         }
 
+        GUI.enabled = canEdit;
         if (GUILayout.Button("Вход в комнату — где я стою сейчас", buttonStyle, GUILayout.Height(34f))) Defer(SetSpawnHere);
+        GUI.enabled = true;
     }
 }

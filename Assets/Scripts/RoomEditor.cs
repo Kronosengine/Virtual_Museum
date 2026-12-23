@@ -1,24 +1,31 @@
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.UI;
 
-// Режим редактирования комнаты прямо в игре. Доступен только менеджеру.
+// Режим редактирования комнаты прямо в игре.
+// Доступен авторизованным администраторам (все комнаты) и модераторам (только комнаты с выданным ключом).
 //
-// F2 - войти в режим правки (первый раз спросит пароль) / выйти из него
-// ЛКМ - выбрать объект, на который смотришь
-// G - взять объект и носить его (он следует за прицелом); ЛКМ - поставить, ПКМ - вернуть на место
-// Q / E - повернуть, R / F - выше / ниже, Z / X - уменьшить / увеличить (Shift = точнее)
-// Delete - удалить, Ctrl+S - сохранить, F5 - отменить всё несохранённое
-// Tab - каталог (предметы для расстановки, создание и удаление комнат, привязка комнаты к картине)
-// H - свернуть / развернуть панель подсказок
+// Кнопка «Инструменты» или F2 — открыть/закрыть режим правки
+// ЛКМ — выбрать объект, на который смотришь (удержание ЛКМ — перетащить)
+// G — взять объект и носить его (он следует за прицелом); ЛКМ — поставить, ПКМ — вернуть на место
+// Q / E — повернуть, R / F — выше / ниже, Z / X — уменьшить / увеличить (Shift = точнее)
+// Delete — удалить, Ctrl+S — сохранить, F5 — отменить всё несохранённое
+// Tab — каталог (предметы для расстановки, комнаты, привязка комнаты к картине)
+// H — свернуть / развернуть панель подсказок
 //
 // Пока режим включён, взаимодействие по E (порталы, кафедры) отключено, чтобы не мешать.
 // Повесить на объект Player (рядом с Interactor).
 public partial class RoomEditor : MonoBehaviour
 {
+    public static RoomEditor Instance { get; private set; }
     public static bool Active { get; private set; }
 
     [Header("Настройки")]
     public KeyCode toggleKey = KeyCode.F2;
     public float selectDistance = 80f;
+
+    [Header("Интерфейс")]
+    [SerializeField] private Button toolsButton;
 
     private Transform cam;
     private Camera camComp;
@@ -30,8 +37,10 @@ public partial class RoomEditor : MonoBehaviour
     private float heightOffset;
     private Vector3 grabStartPos;
     private Quaternion grabStartRot;
+    private int grabStartFrame;
     private bool dirty;
     private bool reloading;
+    private bool spawning;
     private bool grabIsNew;          // объект только что взят из каталога (отмена = удалить)
     private bool hintsOpen;          // развёрнута ли панель подсказок
     private bool dragHold;           // объект тащат с зажатой ЛКМ (отпустил, и он встал)
@@ -39,28 +48,45 @@ public partial class RoomEditor : MonoBehaviour
     private float lmbDownAt;
     private System.Action pending;   // действие из интерфейса, выполняется в Update (так OnGUI не ломается)
 
-    private bool loginOpen, focusPassword;
-    private string password = "", loginError = "";
     private string toast;
     private float toastUntil;
 
     private GUIStyle labelStyle, boldStyle, smallStyle, smallCenter, fieldStyle, buttonStyle, toastStyle;
+
+    public bool IsMenuOpen
+    {
+        get { return menuOpen; }
+    }
+
+    void Awake()
+    {
+        Instance = this;
+    }
 
     void Start()
     {
         Active = false;
         previews = new GameObject("PreviewRenderer").AddComponent<PreviewRenderer>();
         camComp = Camera.main;
-        cam = camComp.transform;
+        if (camComp != null) cam = camComp.transform;
         movement = GetComponent<FirstPersonController>();
         loader = FindObjectOfType<RoomLoader>();
         if (loader == null) Debug.LogError("RoomEditor: в сцене нет объекта с RoomLoader");
         else loader.RoomChanged += OnRoomChanged;
+
+        if (toolsButton != null)
+        {
+            toolsButton.onClick.RemoveListener(OnToolsButtonClick);
+            toolsButton.onClick.AddListener(OnToolsButtonClick);
+            toolsButton.gameObject.SetActive(Session.IsManager);
+        }
     }
 
     void OnDestroy()
     {
+        if (Instance == this) Instance = null;
         Active = false;
+        if (toolsButton != null) toolsButton.onClick.RemoveListener(OnToolsButtonClick);
         if (loader != null) loader.RoomChanged -= OnRoomChanged;
         if (previews != null) Destroy(previews.gameObject);
     }
@@ -74,6 +100,106 @@ public partial class RoomEditor : MonoBehaviour
         dragHold = false;
         dragCandidate = null;
         dirty = false;
+
+        if (Active && Session.IsModerator)
+            _ = RefreshPermissionsAndNotifyAsync();
+    }
+
+    async Task RefreshPermissionsAndNotifyAsync()
+    {
+        await Session.RefreshPermissionsAsync();
+        if (this == null || !Active) return;
+        if (!CanEditCurrentRoom())
+            ShowToast(Session.GetRoomAccessDeniedMessage(CurrentRoomTitle()));
+    }
+
+    // ---------- внешние вызовы (кнопка «Инструменты», вход/выход) ----------
+
+    public void OnToolsButtonClick()
+    {
+        _ = HandleToolsButtonClickAsync();
+    }
+
+    async Task HandleToolsButtonClickAsync()
+    {
+        if (!Session.IsManager)
+        {
+            ShowToast("Войдите в аккаунт модератора или администратора");
+            if (toolsButton != null) toolsButton.gameObject.SetActive(false);
+            return;
+        }
+
+        if (loader == null || reloading) return;
+
+        if (menuOpen)
+        {
+            CloseMenu();
+            return;
+        }
+
+        await Session.RefreshPermissionsAsync();
+        if (this == null) return;
+
+        if (!Active)
+        {
+            Active = true;
+            if (!CanEditCurrentRoom())
+                tab = MenuTab.Rooms;
+            else
+                tab = MenuTab.Items;
+        }
+
+        if (grabbing) CancelGrab();
+        OpenMenu();
+    }
+
+    public void OnAccountLogin()
+    {
+        if (toolsButton != null)
+            toolsButton.gameObject.SetActive(Session.IsManager);
+    }
+
+    public void OnAccountLogout()
+    {
+        if (menuOpen) CloseMenu(false);
+        if (Active) Exit();
+        Session.Clear();
+        if (toolsButton != null)
+            toolsButton.gameObject.SetActive(false);
+    }
+
+    // Закрыть панель каталога перед открытием окон ЛК/авторизации, не захватывая курсор обратно
+    public void CloseMenuForUI()
+    {
+        if (menuOpen) CloseMenu(false);
+    }
+
+    public void SetToolsButtonVisible(bool visible)
+    {
+        if (toolsButton != null)
+            toolsButton.gameObject.SetActive(visible && Session.IsManager);
+    }
+
+    // ---------- права на текущую комнату ----------
+
+    string CurrentRoomTitle()
+    {
+        if (loader == null) return "";
+        if (loader.Data != null && !string.IsNullOrEmpty(loader.Data.title)) return loader.Data.title;
+        return loader.CurrentRoomId ?? "";
+    }
+
+    bool CanEditCurrentRoom()
+    {
+        if (loader == null) return false;
+        return Session.CanEditRoom(loader.CurrentRoomId, loader.Data != null ? loader.Data.title : null);
+    }
+
+    bool RequireRoomAccess()
+    {
+        if (CanEditCurrentRoom()) return true;
+        ShowToast(Session.GetRoomAccessDeniedMessage(CurrentRoomTitle()));
+        return false;
     }
 
     // ---------- вход и выход ----------
@@ -89,13 +215,19 @@ public partial class RoomEditor : MonoBehaviour
 
         if (Input.GetKeyDown(toggleKey))
         {
-            if (loginOpen) CloseLogin();
-            else if (menuOpen) { CloseMenu(); Exit(); }
-            else Toggle();
+            if (menuOpen) { CloseMenu(); Exit(); }
+            else _ = ToggleAsync();
             return;
         }
 
-        if (loginOpen || !Active || loader == null) return;
+        if (!Active || loader == null) return;
+
+        // Если вышли из аккаунта во время редактирования — принудительно выходим
+        if (!Session.IsManager)
+        {
+            Exit();
+            return;
+        }
 
         // Каталог открыт: курсор свободен, управляем мышкой
         if (menuOpen)
@@ -126,16 +258,32 @@ public partial class RoomEditor : MonoBehaviour
             // Клик выбирает объект. Если ЛКМ держать дольше 0.2 с, объект перетаскивается вслед за прицелом
             if (Input.GetMouseButtonDown(0))
             {
-                selected = hovered;
-                dragCandidate = (selected != null && IsMovable(selected)) ? selected : null;
-                lmbDownAt = Time.unscaledTime;
+                if (hovered != null && !CanEditCurrentRoom())
+                {
+                    selected = null;
+                    dragCandidate = null;
+                    ShowToast(Session.GetRoomAccessDeniedMessage(CurrentRoomTitle()));
+                }
+                else
+                {
+                    selected = hovered;
+                    dragCandidate = (selected != null && IsMovable(selected)) ? selected : null;
+                    lmbDownAt = Time.unscaledTime;
+                }
             }
             if (dragCandidate != null && Input.GetMouseButton(0) && Time.unscaledTime - lmbDownAt > 0.2f)
             {
-                selected = dragCandidate;
-                dragCandidate = null;
-                BeginGrab();
-                dragHold = true;
+                if (RequireRoomAccess())
+                {
+                    selected = dragCandidate;
+                    dragCandidate = null;
+                    BeginGrab();
+                    dragHold = true;
+                }
+                else
+                {
+                    dragCandidate = null;
+                }
             }
             if (Input.GetMouseButtonUp(0)) dragCandidate = null;
         }
@@ -143,20 +291,30 @@ public partial class RoomEditor : MonoBehaviour
         if (selected != null) HandleObjectKeys();
     }
 
-    void Toggle()
+    async Task ToggleAsync()
     {
         // Пока игрок заморожен (читает книгу или грузится комната), режим не переключаем
         if (movement != null && !movement.enabled) return;
 
         if (Active) { Exit(); return; }
-        if (!Session.IsManager) { OpenLogin(); return; }
+        if (!Session.IsManager)
+        {
+            ShowToast("Войдите в аккаунт модератора или администратора");
+            return;
+        }
+
+        await Session.RefreshPermissionsAsync();
+        if (this == null) return;
         Enter();
     }
 
     void Enter()
     {
         Active = true;
-        ShowToast("Режим редактирования включён");
+        if (CanEditCurrentRoom())
+            ShowToast("Режим редактирования включён");
+        else
+            ShowToast(Session.GetRoomAccessDeniedMessage(CurrentRoomTitle()) + " Откройте каталог (Tab) для выбора комнаты.");
     }
 
     void Exit()
@@ -165,49 +323,26 @@ public partial class RoomEditor : MonoBehaviour
         if (grabbing) CancelGrab();
         selected = null;
         hovered = null;
+        dragCandidate = null;
         Active = false;
         ShowToast(dirty ? "Вышли из правки. Есть несохранённые изменения!" : "Режим редактирования выключен");
-    }
-
-    void OpenLogin()
-    {
-        loginOpen = true;
-        focusPassword = true;
-        password = "";
-        loginError = "";
-        if (movement != null) movement.enabled = false;   // иначе клик по полю снова захватит курсор
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
-    }
-
-    void CloseLogin()
-    {
-        loginOpen = false;
-        if (movement != null) movement.enabled = true;
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
-    }
-
-    void TryLogin()
-    {
-        if (Session.Login(password))
-        {
-            CloseLogin();
-            Enter();
-        }
-        else
-        {
-            loginError = "Неверный пароль";
-            password = "";
-        }
     }
 
     // ---------- выбор и перенос ----------
 
     RoomObject Pick()
     {
-        if (Physics.Raycast(cam.position, cam.forward, out RaycastHit hit, selectDistance, ~0, QueryTriggerInteraction.Ignore))
+        if (cam == null) return null;
+        RaycastHit[] hits = Physics.RaycastAll(cam.position, cam.forward, selectDistance, ~0, QueryTriggerInteraction.Ignore);
+        if (hits.Length == 0) return null;
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider == null) continue;
+            if (hit.collider.transform.IsChildOf(transform)) continue;   // пропускаем коллайдер игрока
             return hit.collider.GetComponentInParent<RoomObject>();
+        }
         return null;
     }
 
@@ -218,10 +353,12 @@ public partial class RoomEditor : MonoBehaviour
 
     void BeginGrab()
     {
+        if (selected == null) return;
         grabbing = true;
         heightOffset = 0f;
         grabStartPos = selected.transform.position;
         grabStartRot = selected.transform.rotation;
+        grabStartFrame = Time.frameCount;
     }
 
     void CancelGrab()
@@ -232,7 +369,7 @@ public partial class RoomEditor : MonoBehaviour
         {
             // новый предмет из каталога: отмена = не ставить его вовсе
             grabIsNew = false;
-            if (selected != null) loader.RemoveObject(selected);
+            if (selected != null && loader != null) loader.RemoveObject(selected);
             selected = null;
             return;
         }
@@ -240,58 +377,89 @@ public partial class RoomEditor : MonoBehaviour
         {
             selected.transform.position = grabStartPos;
             selected.transform.rotation = grabStartRot;
+            Physics.SyncTransforms();
         }
     }
 
     void UpdateGrab()
     {
-        if (Input.GetMouseButtonDown(1)) { CancelGrab(); return; }                    // отмена
-
-        // Поставить: если тащили с зажатой ЛКМ, то отпустили; если несём (G или из каталога), то клик
-        bool drop = dragHold ? Input.GetMouseButtonUp(0) : Input.GetMouseButtonDown(0);
-        if (drop)
+        if (selected == null || cam == null)
         {
-            bool wasNew = grabIsNew;
             grabbing = false;
             grabIsNew = false;
             dragHold = false;
-            // Просто клик по объекту без сдвига не считается правкой
-            if (wasNew || (selected != null && (selected.transform.position - grabStartPos).sqrMagnitude > 1e-6f)) MarkDirty();
             return;
         }
 
-        // Ищем поверхность, на которую смотрит прицел (сам объект и невидимые зоны пропускаем)
+        if (Input.GetMouseButtonDown(1)) { CancelGrab(); return; }                    // отмена
+
+        // Не ставим объект в тот же кадр, в который он был взят (иначе клик по плитке в каталоге сразу бросит его)
+        if (Time.frameCount > grabStartFrame)
+        {
+            bool drop = dragHold ? Input.GetMouseButtonUp(0) : Input.GetMouseButtonDown(0);
+            if (drop)
+            {
+                bool wasNew = grabIsNew;
+                grabbing = false;
+                grabIsNew = false;
+                dragHold = false;
+                Physics.SyncTransforms();
+                // Просто клик по объекту без сдвига не считается правкой
+                if (wasNew || (selected != null && (selected.transform.position - grabStartPos).sqrMagnitude > 1e-6f)) MarkDirty();
+                return;
+            }
+        }
+
+        // Ищем поверхность, на которую смотрит прицел (сам объект, игрока и невидимые зоны пропускаем)
         RaycastHit[] hits = Physics.RaycastAll(cam.position, cam.forward, selectDistance, ~0, QueryTriggerInteraction.Ignore);
+        if (hits.Length == 0) return;
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
         RaycastHit found = default(RaycastHit);
         bool ok = false;
         foreach (RaycastHit h in hits)
         {
+            if (h.collider == null) continue;
             if (h.collider.transform.IsChildOf(selected.transform)) continue;
+            if (h.collider.transform.IsChildOf(transform)) continue;       // не цепляем объект к самому игроку
             RoomObject ro = h.collider.GetComponentInParent<RoomObject>();
-            if (ro != null && (!string.IsNullOrEmpty(ro.data.anchor) || (ro.data.shape ?? "").ToLower() == "none")) continue;
+            if (ro != null && ro.data != null && (!string.IsNullOrEmpty(ro.data.anchor) || (ro.data.shape ?? "").ToLower() == "none")) continue;
             found = h;
             ok = true;
             break;
         }
         if (!ok) return;
 
+        if (!IsFinite(found.point) || !IsFinite(found.normal) || found.normal.sqrMagnitude < 1e-6f) return;
+
         Bounds b0;
         if (!TryGetBounds(selected, out b0)) return;
 
-        // Ставим объект так, чтобы он касался поверхности (пол, стена, потолок), а не врастал в неё
+        // Ставим объект так, чтобы он касался поверхности (пол, стена, потолок), а не врастал в неё.
+        // TryGetBounds считает актуальный AABB по живым матрицам Transform (без лага PhysX),
+        // поэтому delta никогда не копит ошибку между тиками FixedUpdate и предмет не мерцает и не улетает в NaN.
         Transform t = selected.transform;
         Vector3 delta = b0.center - t.position;
-        Vector3 n = found.normal;
+        Vector3 n = found.normal.normalized;
         float d = Mathf.Abs(n.x) * b0.extents.x + Mathf.Abs(n.y) * b0.extents.y + Mathf.Abs(n.z) * b0.extents.z;
         Vector3 center = found.point + n * (d + 0.005f);
-        t.position = center - delta + Vector3.up * heightOffset;
+        Vector3 targetPos = center - delta + Vector3.up * heightOffset;
+
+        if (!IsFinite(targetPos)) return;
+        float maxRange = selectDistance + 50f;
+        if ((targetPos - cam.position).sqrMagnitude > maxRange * maxRange) return;
+
+        t.position = targetPos;
+        Physics.SyncTransforms();
     }
 
     void HandleObjectKeys()
     {
-        if (Input.GetKeyDown(KeyCode.Delete)) { DeleteSelected(); return; }
+        if (Input.GetKeyDown(KeyCode.Delete))
+        {
+            if (RequireRoomAccess()) DeleteSelected();
+            return;
+        }
 
         if (!IsMovable(selected))
         {
@@ -299,13 +467,16 @@ public partial class RoomEditor : MonoBehaviour
             return;
         }
 
+        if (!CanEditCurrentRoom()) return;
+
         float dt = Time.deltaTime;
         bool fine = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
         Transform t = selected.transform;
+        bool transformed = false;
 
         if (Input.GetKeyDown(KeyCode.G))
         {
-            if (grabbing) { grabbing = false; grabIsNew = false; dragHold = false; MarkDirty(); }
+            if (grabbing) { grabbing = false; grabIsNew = false; dragHold = false; Physics.SyncTransforms(); MarkDirty(); }
             else BeginGrab();
         }
 
@@ -313,6 +484,7 @@ public partial class RoomEditor : MonoBehaviour
         if (rot != 0f)
         {
             t.Rotate(0f, rot * (fine ? 20f : 90f) * dt, 0f, Space.World);
+            transformed = true;
             MarkDirty();
         }
 
@@ -320,26 +492,30 @@ public partial class RoomEditor : MonoBehaviour
         if (up != 0f)
         {
             float step = up * (fine ? 0.3f : 1.5f) * dt;
-            if (grabbing) heightOffset += step;
-            else t.position += Vector3.up * step;
+            if (grabbing) heightOffset = Mathf.Clamp(heightOffset + step, -20f, 20f);
+            else { t.position += Vector3.up * step; transformed = true; }
             MarkDirty();
         }
 
         float sc = (Input.GetKey(KeyCode.X) ? 1f : 0f) - (Input.GetKey(KeyCode.Z) ? 1f : 0f);
         if (sc != 0f)
         {
-            float f = 1f + sc * (fine ? 0.2f : 0.8f) * dt;
+            float f = Mathf.Clamp(1f + sc * (fine ? 0.2f : 0.8f) * dt, 0.2f, 5f);
             Vector3 s = t.localScale;
-            s.x *= f;
-            s.y *= f;
-            if (selected.data.type != "portal") s.z *= f;   // у картины толщину не меняем
+            s.x = Mathf.Clamp(s.x * f, 0.05f, 50f);
+            s.y = Mathf.Clamp(s.y * f, 0.05f, 50f);
+            if (selected.data.type != "portal") s.z = Mathf.Clamp(s.z * f, 0.05f, 50f);   // у картины толщину не меняем
             t.localScale = s;
+            transformed = true;
             MarkDirty();
         }
+
+        if (transformed) Physics.SyncTransforms();
     }
 
     void DeleteSelected()
     {
+        if (!RequireRoomAccess()) return;
         if (!IsMovable(selected))
         {
             ShowToast("Это часть модели комнаты, её удалить нельзя");
@@ -358,6 +534,8 @@ public partial class RoomEditor : MonoBehaviour
 
     async void Save()
     {
+        if (!RequireRoomAccess()) return;
+
         try
         {
             if (loader.SaveRoom())
@@ -396,16 +574,91 @@ public partial class RoomEditor : MonoBehaviour
         toastUntil = Time.unscaledTime + 3.5f;
     }
 
-    // ---------- интерфейс ----------
+    // ---------- интерфейс и расчёт границ ----------
 
+    static bool IsFinite(Vector3 v)
+    {
+        return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+            && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+            && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+    }
+
+    // Точный мировой AABB по текущему Transform (без зависимости от устаревающего кэша Collider.bounds при AutoSyncTransforms = false)
     static bool TryGetBounds(RoomObject ro, out Bounds b)
     {
         b = new Bounds();
         if (ro == null) return false;
-        Collider[] cols = ro.GetComponentsInChildren<Collider>();
-        if (cols.Length == 0) return false;
-        b = cols[0].bounds;
-        for (int i = 1; i < cols.Length; i++) b.Encapsulate(cols[i].bounds);
+
+        bool has = false;
+
+        BoxCollider[] boxes = ro.GetComponentsInChildren<BoxCollider>();
+        for (int idx = 0; idx < boxes.Length; idx++)
+        {
+            BoxCollider col = boxes[idx];
+            if (col == null || !col.enabled) continue;
+            Vector3 c = col.center;
+            Vector3 e = col.size * 0.5f;
+            if (!IsFinite(c) || !IsFinite(e)) continue;
+
+            Transform ct = col.transform;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new Vector3(
+                    c.x + ((i & 1) != 0 ? e.x : -e.x),
+                    c.y + ((i & 2) != 0 ? e.y : -e.y),
+                    c.z + ((i & 4) != 0 ? e.z : -e.z));
+                Vector3 pt = ct.TransformPoint(corner);
+                if (!IsFinite(pt)) continue;
+
+                if (!has) { b = new Bounds(pt, Vector3.zero); has = true; }
+                else b.Encapsulate(pt);
+            }
+        }
+
+        if (!has)
+        {
+            MeshFilter[] filters = ro.GetComponentsInChildren<MeshFilter>();
+            for (int idx = 0; idx < filters.Length; idx++)
+            {
+                MeshFilter mf = filters[idx];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Vector3 c = mb.center;
+                Vector3 e = mb.extents;
+                if (!IsFinite(c) || !IsFinite(e)) continue;
+
+                Transform mt = mf.transform;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = new Vector3(
+                        c.x + ((i & 1) != 0 ? e.x : -e.x),
+                        c.y + ((i & 2) != 0 ? e.y : -e.y),
+                        c.z + ((i & 4) != 0 ? e.z : -e.z));
+                    Vector3 pt = mt.TransformPoint(corner);
+                    if (!IsFinite(pt)) continue;
+
+                    if (!has) { b = new Bounds(pt, Vector3.zero); has = true; }
+                    else b.Encapsulate(pt);
+                }
+            }
+        }
+
+        if (!has)
+        {
+            Physics.SyncTransforms();
+            Collider[] cols = ro.GetComponentsInChildren<Collider>();
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] == null || !cols[i].enabled) continue;
+                Bounds cb = cols[i].bounds;
+                if (!IsFinite(cb.center) || !IsFinite(cb.extents)) continue;
+                if (!has) { b = cb; has = true; }
+                else b.Encapsulate(cb);
+            }
+        }
+
+        if (!has || !IsFinite(b.center) || !IsFinite(b.extents)) return false;
+        if (b.extents.sqrMagnitude > 1000f * 1000f) return false;
         return true;
     }
 
@@ -449,6 +702,7 @@ public partial class RoomEditor : MonoBehaviour
     // Рамка вокруг объекта (рисуем в экранных координатах)
     void DrawBox(Bounds b, Color c, float width)
     {
+        if (camComp == null) return;
         Vector3[] corner = new Vector3[8];
         for (int i = 0; i < 8; i++)
             corner[i] = new Vector3((i & 1) != 0 ? b.max.x : b.min.x, (i & 2) != 0 ? b.max.y : b.min.y, (i & 4) != 0 ? b.max.z : b.min.z);
@@ -478,12 +732,6 @@ public partial class RoomEditor : MonoBehaviour
         float w = Screen.width, h = Screen.height;
         Texture2D white = Texture2D.whiteTexture;
 
-        if (loginOpen)
-        {
-            DrawLogin(w, h, white);
-            return;
-        }
-
         if (Active)
         {
             if (Event.current.type == EventType.Repaint)
@@ -498,10 +746,12 @@ public partial class RoomEditor : MonoBehaviour
             if (menuOpen) DrawMenu(w, h, white);
 
             // Название объекта под прицелом
-            if (hovered != null && !grabbing)
+            if (hovered != null && !grabbing && !menuOpen)
             {
                 GUI.Label(new Rect(w / 2f - 300f, h / 2f + 24f, 600f, 30f), Describe(hovered), toastStyle);
-                if (IsMovable(hovered))
+                if (!CanEditCurrentRoom())
+                    GUI.Label(new Rect(w / 2f - 300f, h / 2f + 52f, 600f, 26f), "нет ключа доступа к этой комнате", smallCenter);
+                else if (IsMovable(hovered))
                     GUI.Label(new Rect(w / 2f - 300f, h / 2f + 52f, 600f, 26f), "клик — выбрать, держать ЛКМ — перетащить", smallCenter);
             }
         }
@@ -514,20 +764,24 @@ public partial class RoomEditor : MonoBehaviour
 
     void DrawPanel(Texture2D white)
     {
-        string title = loader != null && loader.Data != null && !string.IsNullOrEmpty(loader.Data.title) ? loader.Data.title : "";
+        string title = CurrentRoomTitle();
+        bool canEdit = CanEditCurrentRoom();
+        string accessTag = canEdit ? "" : "   [НЕТ КЛЮЧА — просмотр]";
         string selShort = selected == null ? "" : "   |   выбрано: " + Describe(selected);
-        float pw = 520f;
+        float pw = 540f;
 
         // Свёрнутая панель: одна узкая строка
         if (!hintsOpen)
         {
-            string line = "РЕДАКТИРОВАНИЕ  " + title + (dirty ? "   [не сохранено]" : "") + selShort
+            string line = "РЕДАКТИРОВАНИЕ (" + Session.RoleLabel + ")  " + title
+                        + accessTag
+                        + (dirty ? "   [не сохранено]" : "") + selShort
                         + "\nTab — каталог   H — подсказки   F2 — выход";
             float lh = smallStyle.CalcHeight(new GUIContent(line), pw - 24f);
             Rect small = new Rect(16f, 16f, pw, lh + 14f);
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
+            GUI.color = new Color(0f, 0f, 0f, 0.65f);
             GUI.DrawTexture(small, white);
-            GUI.color = dirty ? new Color(1f, 0.75f, 0.7f) : Color.white;
+            GUI.color = !canEdit ? new Color(1f, 0.65f, 0.55f) : (dirty ? new Color(1f, 0.75f, 0.7f) : Color.white);
             GUI.Label(new Rect(small.x + 12f, small.y + 6f, pw - 24f, lh), line, smallStyle);
             GUI.color = Color.white;
             return;
@@ -543,7 +797,9 @@ public partial class RoomEditor : MonoBehaviour
             "Ctrl+S — сохранить     F5 — отменить несохранённое\n" +
             "H — свернуть это окно     F2 — выйти из режима";
 
-        string sel = selected == null ? "Выбранного объекта нет" : "Выбрано: " + Describe(selected) + (IsMovable(selected) ? "" : "\n(часть модели комнаты, двигать нельзя)");
+        string sel = !canEdit
+            ? "Нет ключа доступа к этой комнате (редактирование заблокировано)"
+            : (selected == null ? "Выбранного объекта нет" : "Выбрано: " + Describe(selected) + (IsMovable(selected) ? "" : "\n(часть модели комнаты, двигать нельзя)"));
 
         Rect panel = new Rect(16f, 16f, pw, 0f);
         float hHints = smallStyle.CalcHeight(new GUIContent(hints), panel.width - 32f);
@@ -555,9 +811,9 @@ public partial class RoomEditor : MonoBehaviour
         GUI.color = Color.white;
 
         float y = panel.y + 12f;
-        GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 30f), "РЕДАКТИРОВАНИЕ", boldStyle);
+        GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 30f), "РЕДАКТИРОВАНИЕ (" + Session.RoleLabel + ")", boldStyle);
         y += 30f;
-        GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 28f), title, labelStyle);
+        GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, 28f), title + accessTag, labelStyle);
         y += 28f;
         if (dirty)
         {
@@ -569,41 +825,5 @@ public partial class RoomEditor : MonoBehaviour
         GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, hHints), hints, smallStyle);
         y += hHints + 10f;
         GUI.Label(new Rect(panel.x + 16f, y, panel.width - 32f, hSel), sel, labelStyle);
-    }
-
-    void DrawLogin(float w, float h, Texture2D white)
-    {
-        Rect r = new Rect(w / 2f - 230f, h / 2f - 130f, 460f, 260f);
-        GUI.color = new Color(0f, 0f, 0f, 0.9f);
-        GUI.DrawTexture(r, white);
-        GUI.color = Color.white;
-
-        GUI.Label(new Rect(r.x + 24f, r.y + 18f, r.width - 48f, 34f), "Вход менеджера", boldStyle);
-        GUI.Label(new Rect(r.x + 24f, r.y + 56f, r.width - 48f, 30f), "Пароль:", labelStyle);
-
-        Event e = Event.current;
-        if (e.type == EventType.KeyDown)
-        {
-            if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { TryLogin(); e.Use(); return; }
-            if (e.keyCode == KeyCode.Escape) { CloseLogin(); e.Use(); return; }
-        }
-
-        GUI.SetNextControlName("pw");
-        password = GUI.PasswordField(new Rect(r.x + 24f, r.y + 90f, r.width - 48f, 40f), password, '*', fieldStyle);
-        if (focusPassword && e.type == EventType.Repaint)
-        {
-            GUI.FocusControl("pw");
-            focusPassword = false;
-        }
-
-        if (!string.IsNullOrEmpty(loginError))
-        {
-            GUI.color = new Color(1f, 0.5f, 0.45f);
-            GUI.Label(new Rect(r.x + 24f, r.y + 138f, r.width - 48f, 28f), loginError, labelStyle);
-            GUI.color = Color.white;
-        }
-
-        if (GUI.Button(new Rect(r.x + 24f, r.y + 190f, 190f, 44f), "Войти", buttonStyle)) TryLogin();
-        if (GUI.Button(new Rect(r.x + r.width - 214f, r.y + 190f, 190f, 44f), "Отмена", buttonStyle)) CloseLogin();
     }
 }

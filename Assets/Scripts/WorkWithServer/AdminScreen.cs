@@ -53,19 +53,23 @@ public class AdminScreen : MonoBehaviour
     {
         ShowNotification.Instance?.Hide();
         adminScreen.SetActive(false);
+        RoomEditor.Instance?.SetToolsButtonVisible(Session.IsManager);
     }
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (adminScreen != null && adminScreen.activeSelf && Input.GetKeyDown(KeyCode.Escape))
         {
             CloseWindow();
         }
     }
     private void CloseAcc()
     {
-        CloseWindow();
         GetUserData.UserData = null;
         Data.IsInAccount = false;
+        Session.Clear();
+        RoomEditor.Instance?.OnAccountLogout();
+        Login.ResetLoginButtonSprite();
+        CloseWindow();
         loginScreen.SetActive(true);
     }
     private async void OpenEmailClick()
@@ -113,7 +117,7 @@ public class AdminScreen : MonoBehaviour
         catch (Exception ex)
         {
             Debug.LogException(ex);
-            await ShowNotification.Instance?.Show("Ошибка загрузки почты");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° Р·Р°РіСЂСѓР·РєРё РїРѕС‡С‚С‹");
         }
     }
     private void CreateMailCard(MessageData message)
@@ -185,7 +189,7 @@ public class AdminScreen : MonoBehaviour
         catch (Exception ex)
         {
             Debug.LogException(ex);
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
     }
     private async void OnBanClick()
@@ -206,7 +210,7 @@ public class AdminScreen : MonoBehaviour
         catch (Exception ex)
         {
             Debug.LogException(ex);
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
         finally
         {
@@ -240,7 +244,7 @@ public class AdminScreen : MonoBehaviour
         catch (Exception ex)
         {
             Debug.LogException(ex);
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
     }
     private async Task<StandartResponse> InfoYes()
@@ -250,7 +254,8 @@ public class AdminScreen : MonoBehaviour
     }
     private async void OpenWindowClick(bool open)
     {
-        if (!open || GetUserData.UserData.status != "admin") { return; }
+        if (!open || GetUserData.UserData == null || !string.Equals(GetUserData.UserData.status, "admin", StringComparison.OrdinalIgnoreCase)) { return; }
+        RoomEditor.Instance?.SetToolsButtonVisible(false);
         adminScreen.SetActive(true);
         CloseInfo();
         save.gameObject.SetActive(false);
@@ -291,7 +296,7 @@ public class AdminScreen : MonoBehaviour
         catch (Exception ex)
         {
             Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
     }
     private void CreateNewModerCards(string email, string name, string[] permissions, bool block)
@@ -328,13 +333,14 @@ public class AdminScreen : MonoBehaviour
             nameInfo.text = currentCard.Name;
             emailInfo.text = currentCard.Email;
             ban.GetComponent<Image>().sprite = currentCard.IsBlocked ? notBanSprite : banSprite;
-            currentPermissions = currentCard.Permissions.ToList();
+            currentPermissions = (currentCard.Permissions ?? Array.Empty<string>()).ToList();
             ClearObject(obj: keysPrefabsConteiner);
             CreateKeysContainer();
         }
     }
     private void CreateKeysContainer()
     {
+        if (keys == null) return;
         foreach (var key in keys)
         {
             GameObject newPrefab = Instantiate(keysPrefab, keysPrefabsConteiner, false);
@@ -368,14 +374,11 @@ public class AdminScreen : MonoBehaviour
             currentPermissions.Add(obj.Text);
             obj.UpdateSprite(notSprite);
         }
-        if (currentPermissions != currentCard.Permissions.ToList())
-        {
-            save.gameObject.SetActive(true);
-        }
-        else
-        {
-            save.gameObject.SetActive(false);
-        }
+        var original = currentCard.Permissions ?? Array.Empty<string>();
+        bool changed = currentPermissions.Count != original.Length
+            || !currentPermissions.OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
+                .SequenceEqual(original.OrderBy(k => k, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+        save.gameObject.SetActive(changed);
     }
     private async Task CheckKeys()
     {
@@ -395,7 +398,7 @@ public class AdminScreen : MonoBehaviour
         catch (Exception ex)
         {
             Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
     }
     private void OnUpdateClick()
@@ -412,14 +415,16 @@ public class AdminScreen : MonoBehaviour
             if (!response.ok)
             {
                 await ShowNotification.Instance?.Show(response.res);
+                return;
             }
             currentCard.Permissions = currentPermissions.ToArray();
-            await ShowNotification.Instance?.Show("Успешное обновление");
+            save.gameObject.SetActive(false);
+            await ShowNotification.Instance?.Show("РЈСЃРїРµС€РЅРѕРµ РѕР±РЅРѕРІР»РµРЅРёРµ");
         }
         catch (Exception ex)
         {
             Debug.Log($"Request failed: {ex.Message} | Inner: {ex.InnerException?.Message}");
-            await ShowNotification.Instance?.Show("Ошибка сервера");
+            await ShowNotification.Instance?.Show("РћС€РёР±РєР° СЃРµСЂРІРµСЂР°");
         }
         finally
         {

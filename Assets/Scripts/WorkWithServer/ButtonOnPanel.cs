@@ -21,6 +21,7 @@ public class ButtonOnPanel : MonoBehaviour
     }
     private void ButtonClick()
     {
+        RoomEditor.Instance?.CloseMenuForUI();
         if (Data.IsInAccount)
         {
             click?.Invoke(true);

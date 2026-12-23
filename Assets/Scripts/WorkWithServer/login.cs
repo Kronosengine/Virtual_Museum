@@ -19,13 +19,30 @@ public class Login : MonoBehaviour
     [SerializeField] private Button tools;
     [SerializeField] private Sprite accImage;
     [SerializeField] private Button openLogin;
+    private static Login _instance;
+    private Sprite _defaultLoginSprite;
     private readonly string[] returns =
     {
-        "Заполните это поле",
-        "Ошибка сервера",
-        "Неверный формат почты",
-        "Пользователь уже существует"
+        "Р—Р°РїРѕР»РЅРёС‚Рµ СЌС‚Рѕ РїРѕР»Рµ",
+        "РћС€РёР±РєР° СЃРµСЂРІРµСЂР°",
+        "РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ РїРѕС‡С‚С‹",
+        "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚"
     };
+    private void Awake()
+    {
+        _instance = this;
+        if (openLogin != null)
+        {
+            var img = openLogin.GetComponent<Image>();
+            if (img != null) _defaultLoginSprite = img.sprite;
+        }
+    }
+    public static void ResetLoginButtonSprite()
+    {
+        if (_instance == null || _instance.openLogin == null || _instance._defaultLoginSprite == null) return;
+        var img = _instance.openLogin.GetComponent<Image>();
+        if (img != null) img.sprite = _instance._defaultLoginSprite;
+    }
     private void ClearAll()
     {
         username.text = "";
@@ -87,7 +104,7 @@ public class Login : MonoBehaviour
             if (!answer.ok)
             {
                 string err = answer.err?.ToString();
-                if (err == "Неверный формат почты" || err == "Пользователь уже существует")
+                if (err == "РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ РїРѕС‡С‚С‹" || err == "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚")
                 {
                     usernameError.text = err;
                 }
@@ -99,13 +116,18 @@ public class Login : MonoBehaviour
             }
             var data = answer.res;
             GetUserData.UserData = data;
-            if (data.status == "moderator")
-            {
-                tools.gameObject.SetActive(true);
-            }
             Data.Token = null;
-            openLogin.GetComponent<Image>().sprite = accImage;
             Data.IsInAccount = true;
+            await Session.RefreshPermissionsAsync();
+            if (tools != null)
+            {
+                tools.gameObject.SetActive(Session.IsManager);
+            }
+            RoomEditor.Instance?.OnAccountLogin();
+            if (openLogin != null && accImage != null)
+            {
+                openLogin.GetComponent<Image>().sprite = accImage;
+            }
             OnDisableWindow();
         }
         catch (Exception ex)

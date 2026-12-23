@@ -49,7 +49,7 @@ public class LoadMosels : MonoBehaviour
     {
         btn.onClick.AddListener(PickAndUploadGlb);
     }
-    // Повесь на OnClick кнопки
+    // РџРѕРІРµСЃСЊ РЅР° OnClick РєРЅРѕРїРєРё
     public void PickAndUploadGlb()
     {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
@@ -58,7 +58,7 @@ public class LoadMosels : MonoBehaviour
         ofn.lpstrFilter = "GLB 3D Model (*.glb)\0*.glb\0All Files (*.*)\0*.*\0";
         ofn.lpstrFile = new string('\0', 1024);
         ofn.nMaxFile = ofn.lpstrFile.Length;
-        ofn.lpstrTitle = "Выбери .glb файл";
+        ofn.lpstrTitle = "Р’С‹Р±РµСЂРё .glb С„Р°Р№Р»";
         ofn.lpstrDefExt = "glb";
         ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
 
@@ -71,7 +71,7 @@ public class LoadMosels : MonoBehaviour
 
         StartCoroutine(UploadMultipartStream(filePath));
 #else
-        Debug.LogWarning("Нативный Win32-диалог доступен только на Windows.");
+        Debug.LogWarning("РќР°С‚РёРІРЅС‹Р№ Win32-РґРёР°Р»РѕРі РґРѕСЃС‚СѓРїРµРЅ С‚РѕР»СЊРєРѕ РЅР° Windows.");
 #endif
     }
 
@@ -105,7 +105,7 @@ public class LoadMosels : MonoBehaviour
         }
         Buffer.BlockCopy(footerBytes, 0, body, offset, footerBytes.Length);
 
-        // Маршрут загрузки модели на сервере: POST /uploadModel
+        // РњР°СЂС€СЂСѓС‚ Р·Р°РіСЂСѓР·РєРё РјРѕРґРµР»Рё РЅР° СЃРµСЂРІРµСЂРµ: POST /uploadModel
         using var req = new UnityWebRequest(AppConfig.URL + "/uploadModel", UnityWebRequest.kHttpVerbPOST);
         req.uploadHandler = new UploadHandlerRaw(body);
         req.uploadHandler.contentType = $"multipart/form-data; boundary={boundary}";
@@ -114,8 +114,15 @@ public class LoadMosels : MonoBehaviour
         yield return req.SendWebRequest();
 
         if (req.result != UnityWebRequest.Result.Success)
+        {
             Debug.LogError($"Upload error: {req.responseCode} | {req.error} | {req.downloadHandler.text}");
+            _ = ShowNotification.Instance?.Show("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РіСЂСѓР·РёС‚СЊ РјРѕРґРµР»СЊ");
+        }
         else
+        {
             Debug.Log($"Uploaded: {req.downloadHandler.text}");
+            _ = ModelStore.ReloadManifest();
+            _ = ShowNotification.Instance?.Show("РњРѕРґРµР»СЊ Р·Р°РіСЂСѓР¶РµРЅР° РЅР° СЃРµСЂРІРµСЂ");
+        }
     }
 }
