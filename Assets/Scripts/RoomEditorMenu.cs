@@ -162,6 +162,21 @@ public partial class RoomEditor
         allItems.Clear();
         roomModelEntries.Clear();
 
+        // 0. Интерактивный бильярд (стол и стойка с киями — отдельные предметы, ставятся в любой зал)
+        allItems.Add(new Entry
+        {
+            category = "Бильярд (интерактив)", filterGroup = ItemFilter.Furniture3D, title = "Бильярдный стол",
+            baseId = "billiard_table", type = "furniture", shape = "billiard_table",
+            color = new Color(0.10f, 0.45f, 0.28f), scale = Vector3.one
+        });
+        allItems.Add(new Entry
+        {
+            category = "Бильярд (интерактив)", filterGroup = ItemFilter.Furniture3D, title = "Стойка с киями",
+            baseId = "cue_rack", type = "interactive", shape = "cue_rack",
+            label = "Стойка с киями", info = "Подойдите и нажмите E, чтобы взять или поставить бильярдный кий.",
+            color = new Color(0.45f, 0.28f, 0.14f), scale = Vector3.one
+        });
+
         // 1. 3D-модели с сервера: столы/мебель, награды/кубки, загруженные пользователем и прочие папки
         AddServerModels("Models/Furniture", "Столы и мебель (3D)", ItemFilter.Furniture3D, "furniture", new Color(0.68f, 0.50f, 0.32f));
         AddServerModels("Models/Awards", "Кубки и награды (3D)", ItemFilter.Awards3D, "interactive", new Color(0.92f, 0.74f, 0.28f));

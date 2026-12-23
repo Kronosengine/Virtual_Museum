@@ -71,7 +71,7 @@ public class PreviewRenderer : MonoBehaviour
         GameObject go;
         if (ProceduralShapes.IsProcedural(shape))
         {
-            go = ProceduralShapes.Build(shape, color);
+            go = ProceduralShapes.Build(shape, color, false);
         }
         else
         {

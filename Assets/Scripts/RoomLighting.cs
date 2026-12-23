@@ -78,8 +78,10 @@ public static class RoomLighting
     {
         foreach (Light l in UnityEngine.Object.FindObjectsOfType<Light>())
         {
-            if (l != null && l.type == LightType.Directional && l.enabled)
-                l.enabled = false;
+            if (l == null || l.type != LightType.Directional || !l.enabled) continue;
+            // Не отключаем свет скрытой камеры PreviewRenderer (слой 31), иначе превью в каталоге будут тёмными
+            if (l.cullingMask == (1 << 31)) continue;
+            l.enabled = false;
         }
     }
 

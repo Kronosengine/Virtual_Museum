@@ -6,7 +6,10 @@ using UnityEngine;
 // Масштаб 1 = реальный размер в метрах. Точка опоры объекта стоит на полу под его центром.
 public static class ProceduralShapes
 {
-    private static readonly HashSet<string> Names = new HashSet<string> { "table", "chair", "bench", "pedestal", "shelf" };
+    private static readonly HashSet<string> Names = new HashSet<string>
+    {
+        "table", "chair", "bench", "pedestal", "shelf", "billiard_table", "cue_rack"
+    };
 
     public static bool IsProcedural(string shape)
     {
@@ -23,10 +26,14 @@ public static class ProceduralShapes
         }
     }
 
-    public static GameObject Build(string shape, Color color)
+    public static GameObject Build(string shape, Color color, bool attachGameplay = true)
     {
+        string key = (shape ?? "").ToLower();
+        if (key == "billiard_table") return BilliardModels.BuildTable(attachGameplay);
+        if (key == "cue_rack") return BilliardModels.BuildCueRack(attachGameplay);
+
         List<Part> parts = new List<Part>();
-        switch ((shape ?? "").ToLower())
+        switch (key)
         {
             case "table":      // столешница 1.4 x 0.8, высота 0.775
                 parts.Add(new Part(0f, 0.75f, 0f, 1.4f, 0.05f, 0.8f));

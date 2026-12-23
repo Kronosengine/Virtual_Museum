@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-// Простой контроллер от первого лица: ходьба WASD, обзор мышью, Shift - бег, Пробел - прыжок.
+// Простой контроллер от первого лица: ходьба WASD, обзор мышью, Shift - бег, Ctrl - присед, Пробел - прыжок.
 // Повесить на объект Player (с компонентом Character Controller).
 // Камера (Main Camera) должна быть дочерним объектом Player.
 [RequireComponent(typeof(CharacterController))]
@@ -14,13 +14,24 @@ public class FirstPersonController : MonoBehaviour
     [Header("Настройки")]
     public float walkSpeed = 4f;
     public float runSpeed = 7f;
+    public float crouchSpeedMultiplier = 0.45f;
+    public float crouchHeight = 1.22f;          // высота CharacterController в приседе (стоя 2.0)
+    public float crouchCameraLocalY = 0.12f;    // высота глаз в приседе (~2.8 м в мире — ровно над сукном бильярда)
+    public float crouchTransitionSpeed = 10f;
     public float mouseSensitivity = 2f;
     public float gravity = -20f;
     public float jumpHeight = 1.2f;      // высота прыжка в метрах
 
+    public bool IsCrouching { get; private set; }
+    public float CurrentMoveSpeed { get; private set; }
+
     private CharacterController controller;
     private float verticalVelocity;
     private float cameraPitch;
+    private float standHeight;
+    private Vector3 standCenter;
+    private float standCameraLocalY;
+    private float crouchBlend;
     private readonly List<GameObject> modalWindows = new List<GameObject>();
 
     private static readonly string[] ModalWindowNames =
@@ -32,6 +43,11 @@ public class FirstPersonController : MonoBehaviour
     void Start()
     {
         controller = GetComponent<CharacterController>();
+        standHeight = controller.height;
+        standCenter = controller.center;
+        standCameraLocalY = cameraTransform != null ? cameraTransform.localPosition.y : 0.7f;
+        if (GetComponent<BilliardPlayerController>() == null)
+            gameObject.AddComponent<BilliardPlayerController>();
         CacheModalWindows();
         LockCursor(true);
     }
@@ -81,10 +97,40 @@ public class FirstPersonController : MonoBehaviour
         if (Input.GetMouseButtonDown(0) && (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
             && !(EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())) LockCursor(true);
 
-        if (Cursor.lockState != CursorLockMode.Locked || Cursor.visible) return;
+        if (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
+        {
+            CurrentMoveSpeed = 0f;
+            return;
+        }
 
         Look();
+        UpdateCrouch();
         Move();
+    }
+
+    void UpdateCrouch()
+    {
+        bool wantCrouch = (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+            && !(RoomEditor.Active && Input.GetKey(KeyCode.S));
+        IsCrouching = wantCrouch;
+
+        float target = wantCrouch ? 1f : 0f;
+        crouchBlend = Mathf.MoveTowards(crouchBlend, target, Time.deltaTime * crouchTransitionSpeed);
+
+        float curH = Mathf.Lerp(standHeight, crouchHeight, crouchBlend);
+        controller.height = curH;
+        // Опорная точка ног (низ капсулы) остаётся строго на полу — нет рывков и проваливания
+        controller.center = new Vector3(
+            standCenter.x,
+            standCenter.y - (standHeight - curH) * 0.5f,
+            standCenter.z);
+
+        if (cameraTransform != null)
+        {
+            Vector3 lp = cameraTransform.localPosition;
+            lp.y = Mathf.Lerp(standCameraLocalY, crouchCameraLocalY, crouchBlend);
+            cameraTransform.localPosition = lp;
+        }
     }
 
     void Look()
@@ -102,14 +148,21 @@ public class FirstPersonController : MonoBehaviour
     {
         float x = Input.GetAxis("Horizontal");
         float z = Input.GetAxis("Vertical");
-        float speed = Input.GetKey(KeyCode.LeftShift) ? runSpeed : walkSpeed;
+        float speed;
+        if (IsCrouching)
+            speed = walkSpeed * crouchSpeedMultiplier;
+        else
+            speed = Input.GetKey(KeyCode.LeftShift) ? runSpeed : walkSpeed;
 
-        Vector3 move = (transform.right * x + transform.forward * z) * speed;
+        Vector3 horizontal = (transform.right * x + transform.forward * z);
+        if (horizontal.sqrMagnitude > 1f) horizontal.Normalize();
+        Vector3 move = horizontal * speed;
+        CurrentMoveSpeed = new Vector2(move.x, move.z).magnitude;
 
         if (controller.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
 
-        // Прыжок: только когда стоим на земле
-        if (controller.isGrounded && Input.GetButtonDown("Jump"))
+        // Прыжок: только когда стоим на земле и не в приседе
+        if (controller.isGrounded && !IsCrouching && Input.GetButtonDown("Jump"))
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
 
         verticalVelocity += gravity * Time.deltaTime;

@@ -92,13 +92,19 @@ public class Interactor : MonoBehaviour
             if (flat.magnitude <= reach)
             {
                 RoomObject ro = hit.collider.GetComponentInParent<RoomObject>();
-                if (ro != null && IsUsable(ro.data)) looked = ro;
+                if (ro != null && (IsUsable(ro.data) || ro.GetComponentInChildren<BilliardCueRack>() != null))
+                    looked = ro;
             }
         }
 
         if (Input.GetKeyDown(KeyCode.E) && looked != null)
         {
-            if (looked.data.type == "portal") UsePortal(looked.data.target);
+            BilliardCueRack rack = looked.GetComponentInChildren<BilliardCueRack>();
+            if (rack != null && BilliardPlayerController.Instance != null)
+            {
+                BilliardPlayerController.Instance.ToggleCue(rack);
+            }
+            else if (looked.data.type == "portal") UsePortal(looked.data.target);
             else OpenInfo(looked);
         }
     }
@@ -228,8 +234,17 @@ public class Interactor : MonoBehaviour
         if (looked != null && opened == null && !busy)
         {
             ObjectData d = looked.data;
-            string name = !string.IsNullOrEmpty(d.label) ? d.label : (d.type == "portal" ? d.target : d.id);
-            string text = Verb(d) + name;
+            BilliardCueRack rack = looked.GetComponentInChildren<BilliardCueRack>();
+            string text;
+            if (rack != null && BilliardPlayerController.Instance != null)
+            {
+                text = BilliardPlayerController.Instance.HasCue ? "E — поставить кий" : "E — взять кий";
+            }
+            else
+            {
+                string name = !string.IsNullOrEmpty(d.label) ? d.label : (d.type == "portal" ? d.target : d.id);
+                text = Verb(d) + name;
+            }
 
             float pillW = Mathf.Clamp(promptStyle.CalcSize(new GUIContent(text)).x + 64f, 300f, Mathf.Min(720f, w - 60f));
             Rect pill = new Rect((w - pillW) * 0.5f, h * 0.78f, pillW, 48f);
