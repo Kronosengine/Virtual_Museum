@@ -280,7 +280,7 @@ public class Interactor : MonoBehaviour
                 GUI.color = Color.white;
             }
 
-            string hint = maxScroll > 0f ? "E / Esc — закрыть   ·   колесо мыши — прокрутка" : "E / Esc — закрыть";
+            string hint = maxScroll > 0f ? "E — закрыть   ·   колесо мыши — прокрутка" : "E — закрыть";
             GUI.Label(new Rect(panel.x, panel.yMax - 50f, panel.width, 40f), hint, hintStyle);
         }
 
