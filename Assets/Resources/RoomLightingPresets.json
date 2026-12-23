@@ -1,22 +1,22 @@
 {
   "iuef": {
     "sky": [
-      0.74,
-      0.68,
-      0.58
+      0.44,
+      0.4,
+      0.33
     ],
     "equator": [
-      0.56,
-      0.5,
-      0.42
+      0.3,
+      0.26,
+      0.21
     ],
     "ground": [
-      0.38,
-      0.34,
-      0.29
+      0.16,
+      0.14,
+      0.11
     ],
-    "exposure": 1.05,
-    "reflectionIntensity": 1.45,
+    "exposure": 0.92,
+    "reflectionIntensity": 1.35,
     "lights": [
       {
         "name": "Люстра / мягкий свет 01",
@@ -612,22 +612,22 @@
   },
   "ifmen": {
     "sky": [
-      0.64,
-      0.75,
-      0.84
+      0.36,
+      0.43,
+      0.5
     ],
     "equator": [
-      0.46,
-      0.54,
-      0.62
+      0.24,
+      0.29,
+      0.35
     ],
     "ground": [
-      0.28,
-      0.34,
-      0.42
+      0.12,
+      0.15,
+      0.2
     ],
-    "exposure": 1.08,
-    "reflectionIntensity": 1.65,
+    "exposure": 0.95,
+    "reflectionIntensity": 1.6,
     "lights": [
       {
         "name": "LED рама / свет 01",
@@ -1286,22 +1286,22 @@
   },
   "yin": {
     "sky": [
-      0.76,
-      0.68,
-      0.56
+      0.45,
+      0.39,
+      0.31
     ],
     "equator": [
-      0.58,
-      0.5,
-      0.4
+      0.31,
+      0.26,
+      0.2
     ],
     "ground": [
-      0.4,
-      0.34,
-      0.27
+      0.17,
+      0.14,
+      0.1
     ],
-    "exposure": 1.04,
-    "reflectionIntensity": 1.45,
+    "exposure": 0.9,
+    "reflectionIntensity": 1.4,
     "lights": [
       {
         "name": "Люстра / мягкий свет 01",
@@ -1996,22 +1996,22 @@
   },
   "iki": {
     "sky": [
-      0.72,
-      0.62,
-      0.5
+      0.42,
+      0.35,
+      0.28
     ],
     "equator": [
-      0.54,
-      0.44,
-      0.36
+      0.28,
+      0.22,
+      0.17
     ],
     "ground": [
-      0.36,
-      0.28,
-      0.24
+      0.15,
+      0.11,
+      0.09
     ],
-    "exposure": 1.05,
-    "reflectionIntensity": 1.5,
+    "exposure": 0.92,
+    "reflectionIntensity": 1.45,
     "lights": [
       {
         "name": "Люстра / тёплый свет 01",
@@ -2745,22 +2745,22 @@
   },
   "ivitsh": {
     "sky": [
-      0.68,
-      0.74,
-      0.82
+      0.4,
+      0.45,
+      0.52
     ],
     "equator": [
-      0.52,
-      0.57,
-      0.64
+      0.28,
+      0.31,
+      0.36
     ],
     "ground": [
-      0.34,
-      0.37,
-      0.42
+      0.15,
+      0.17,
+      0.21
     ],
-    "exposure": 1.08,
-    "reflectionIntensity": 1.55,
+    "exposure": 0.92,
+    "reflectionIntensity": 1.5,
     "lights": [
       {
         "name": "Витраж / дневной свет 01",
@@ -3213,22 +3213,22 @@
   },
   "ipp": {
     "sky": [
-      0.84,
-      0.78,
-      0.7
-    ],
-    "equator": [
-      0.68,
-      0.62,
-      0.55
-    ],
-    "ground": [
       0.48,
       0.44,
       0.38
     ],
-    "exposure": 1.02,
-    "reflectionIntensity": 1.25,
+    "equator": [
+      0.34,
+      0.3,
+      0.26
+    ],
+    "ground": [
+      0.19,
+      0.17,
+      0.14
+    ],
+    "exposure": 0.84,
+    "reflectionIntensity": 1.15,
     "lights": [
       {
         "name": "Окно / тёплый свет 01",
@@ -3676,22 +3676,22 @@
   },
   "iptd": {
     "sky": [
-      0.74,
-      0.68,
-      0.58
+      0.44,
+      0.4,
+      0.33
     ],
     "equator": [
-      0.58,
-      0.52,
-      0.44
+      0.31,
+      0.27,
+      0.22
     ],
     "ground": [
-      0.4,
-      0.35,
-      0.29
+      0.17,
+      0.15,
+      0.12
     ],
-    "exposure": 1.06,
-    "reflectionIntensity": 1.5,
+    "exposure": 0.92,
+    "reflectionIntensity": 1.45,
     "lights": [
       {
         "name": "Окно / золотой закат 01",
@@ -3948,22 +3948,22 @@
   },
   "ignist": {
     "sky": [
-      0.86,
-      0.87,
-      0.86
+      0.48,
+      0.49,
+      0.48
     ],
     "equator": [
-      0.7,
-      0.71,
-      0.7
+      0.35,
+      0.36,
+      0.35
     ],
     "ground": [
-      0.52,
-      0.52,
-      0.5
+      0.2,
+      0.2,
+      0.19
     ],
-    "exposure": 0.96,
-    "reflectionIntensity": 1.35,
+    "exposure": 0.8,
+    "reflectionIntensity": 1.25,
     "lights": [
       {
         "name": "Зенитный фонарь / свет С",
@@ -4269,22 +4269,22 @@
   },
   "example_01_alabaster": {
     "sky": [
-      0.86,
-      0.85,
-      0.82
+      0.5,
+      0.49,
+      0.47
     ],
     "equator": [
-      0.72,
-      0.71,
-      0.68
+      0.36,
+      0.35,
+      0.34
     ],
     "ground": [
-      0.54,
-      0.53,
-      0.5
+      0.22,
+      0.21,
+      0.2
     ],
-    "exposure": 0.98,
-    "reflectionIntensity": 1.2,
+    "exposure": 0.84,
+    "reflectionIntensity": 1.15,
     "lights": [
       {
         "name": "Свет / потолок Л_Ю",
@@ -4499,22 +4499,22 @@
   },
   "example_02_lavender": {
     "sky": [
-      0.82,
-      0.8,
-      0.85
+      0.47,
+      0.45,
+      0.5
     ],
     "equator": [
-      0.66,
-      0.64,
-      0.7
+      0.34,
+      0.32,
+      0.37
     ],
     "ground": [
-      0.48,
-      0.46,
-      0.52
+      0.2,
+      0.19,
+      0.22
     ],
-    "exposure": 1.0,
-    "reflectionIntensity": 1.25,
+    "exposure": 0.86,
+    "reflectionIntensity": 1.2,
     "lights": [
       {
         "name": "Свет / потолок Л_Ю",
@@ -4729,22 +4729,22 @@
   },
   "example_03_terracotta": {
     "sky": [
-      0.82,
-      0.76,
-      0.7
-    ],
-    "equator": [
-      0.66,
-      0.59,
-      0.54
-    ],
-    "ground": [
-      0.48,
+      0.47,
       0.42,
       0.38
     ],
-    "exposure": 1.02,
-    "reflectionIntensity": 1.25,
+    "equator": [
+      0.34,
+      0.3,
+      0.26
+    ],
+    "ground": [
+      0.2,
+      0.17,
+      0.15
+    ],
+    "exposure": 0.88,
+    "reflectionIntensity": 1.2,
     "lights": [
       {
         "name": "Свет / потолок Л_Ю",
@@ -4959,22 +4959,22 @@
   },
   "example_04_sage": {
     "sky": [
-      0.8,
-      0.84,
-      0.8
+      0.45,
+      0.48,
+      0.45
     ],
     "equator": [
-      0.64,
-      0.68,
-      0.64
+      0.32,
+      0.35,
+      0.32
     ],
     "ground": [
-      0.46,
-      0.5,
-      0.46
+      0.19,
+      0.21,
+      0.19
     ],
-    "exposure": 1.0,
-    "reflectionIntensity": 1.25,
+    "exposure": 0.86,
+    "reflectionIntensity": 1.2,
     "lights": [
       {
         "name": "Свет / потолок Л_Ю",
@@ -5189,22 +5189,22 @@
   },
   "example_05_navy": {
     "sky": [
-      0.64,
-      0.68,
-      0.76
+      0.36,
+      0.39,
+      0.45
     ],
     "equator": [
-      0.48,
-      0.52,
-      0.6
+      0.24,
+      0.27,
+      0.33
     ],
     "ground": [
-      0.34,
-      0.37,
-      0.44
+      0.13,
+      0.15,
+      0.19
     ],
-    "exposure": 1.08,
-    "reflectionIntensity": 1.4,
+    "exposure": 0.94,
+    "reflectionIntensity": 1.35,
     "lights": [
       {
         "name": "Свет / потолок Л_Ю",

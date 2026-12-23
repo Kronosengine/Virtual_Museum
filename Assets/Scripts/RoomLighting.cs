@@ -5,9 +5,9 @@ using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Восстанавливает точное освещение из исходных .blend-сцен (все AREA-, SPOT- и POINT-лампы,
-// которые теряются при экспорте в .glb, а также HDR-силу эмиссии светильников) и реальные
-// перспективные отражения (Box-Projected 512 HDR ReflectionProbe) в режиме Deferred Shading.
+// Восстанавливает точное освещение из исходных .blend-сцен (AREA/SPOT/POINT-лампы + HDR-эмиссия),
+// добавляет мягкие реальные тени от мебели/колонн/экспонатов, чинит потолок и свет Главного холла,
+// и запекает Box-Projected 512 HDR ReflectionProbe в режиме Deferred Shading.
 public static class RoomLighting
 {
     [Serializable]
@@ -38,8 +38,8 @@ public static class RoomLighting
         public float[] sky;
         public float[] equator;
         public float[] ground;
-        public float exposure = 1.05f;
-        public float reflectionIntensity = 1.4f;
+        public float exposure = 0.90f;
+        public float reflectionIntensity = 1.35f;
         public List<PresetLight> lights;
         public List<PresetEmissive> emissives;
     }
@@ -52,13 +52,14 @@ public static class RoomLighting
         if (QualitySettings.pixelLightCount < 16)
             QualitySettings.pixelLightCount = 16;
         QualitySettings.realtimeReflectionProbes = true;
+        QualitySettings.shadows = ShadowQuality.All;
+        QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+        QualitySettings.shadowDistance = 120f;
 
         Camera mainCam = Camera.main;
         if (mainCam != null)
         {
             mainCam.allowHDR = true;
-            // Deferred Shading снимает ограничение на число попиксельных ламп (все 20-32 лампы из .blend
-            // работают попиксельно на полу, стенах и потолке) и включает Deferred Box-Projected Reflections.
             mainCam.renderingPath = RenderingPath.DeferredShading;
             if (mainCam.GetComponent<MuseumCameraTone>() == null)
                 mainCam.gameObject.AddComponent<MuseumCameraTone>();
@@ -84,37 +85,44 @@ public static class RoomLighting
         string presetKey = null;
         RoomPreset preset = hasCustomJsonLights ? null : FindPreset(d, out presetKey);
 
-        float reflectionIntensity = 0.9f;
-        float exposure = 1.12f;
+        float reflectionIntensity = 1.0f;
+        float exposure = 0.94f;
 
         if (!hasCustomJsonLights)
         {
             if (preset != null)
             {
-                ApplyTrilight(ToColor(preset.sky, new Color(0.75f, 0.72f, 0.66f)),
-                              ToColor(preset.equator, new Color(0.56f, 0.52f, 0.46f)),
-                              ToColor(preset.ground, new Color(0.38f, 0.35f, 0.30f)));
+                ApplyTrilight(ToColor(preset.sky, new Color(0.45f, 0.42f, 0.36f)),
+                              ToColor(preset.equator, new Color(0.30f, 0.27f, 0.23f)),
+                              ToColor(preset.ground, new Color(0.16f, 0.14f, 0.12f)));
                 int spawned = SpawnBlenderLightRig(roomModelRoot, preset, roomScale);
                 ApplyPresetEmissives(roomModelRoot, preset);
-                reflectionIntensity = preset.reflectionIntensity > 0.1f ? preset.reflectionIntensity : 1.45f;
-                exposure = preset.exposure > 0.1f ? preset.exposure : 1.05f;
-                Debug.Log($"[RoomLighting] Пресет '{presetKey}': восстановлено {spawned} ламп из .blend (scale={roomScale:0.##}, Deferred, HDR Probe 512).");
+                AddSoftShadowKeyLights(roomRoot, roomModelRoot, roomBounds, floorY,
+                    ToColor(preset.sky, Color.white), 1.05f, 0.70f);
+                reflectionIntensity = preset.reflectionIntensity > 0.1f ? preset.reflectionIntensity : 1.35f;
+                exposure = preset.exposure > 0.1f ? preset.exposure : 0.90f;
+                Debug.Log($"[RoomLighting] Пресет '{presetKey}': {spawned} ламп из .blend + 2 теневых источника (scale={roomScale:0.##}, Deferred, HDR Probe 512).");
             }
             else
             {
-                ApplyTrilight(new Color(0.78f, 0.77f, 0.74f), new Color(0.58f, 0.57f, 0.55f), new Color(0.38f, 0.37f, 0.35f));
+                ApplyTrilight(new Color(0.46f, 0.45f, 0.43f), new Color(0.32f, 0.31f, 0.30f), new Color(0.18f, 0.17f, 0.16f));
                 NormalizeFallbackLights(roomModelRoot, roomBounds, floorY, roomScale, d);
                 AddFallbackCeilingFill(roomRoot, roomBounds, floorY, roomScale);
                 BoostGenericEmissives(roomModelRoot);
-                reflectionIntensity = 1.35f;
-                exposure = 1.06f;
-                Debug.Log($"[RoomLighting] Автосвет для пользовательской модели '{d.roomModel}' (scale={roomScale:0.##}, Deferred, HDR Probe 512).");
+                AddSoftShadowKeyLights(roomRoot, roomModelRoot, roomBounds, floorY, Color.white, 1.00f, 0.68f);
+                reflectionIntensity = 1.25f;
+                exposure = 0.92f;
+                Debug.Log($"[RoomLighting] Автосвет для модели '{d.roomModel}' + 2 теневых источника.");
             }
         }
         else
         {
-            // Главный холл (hall.json): оставляем его ручные лампы, обновляем SH-окружение и добавляем ReflectionProbe
-            DynamicGI.UpdateEnvironment();
+            // Главный холл (hall.json): убираем резкую серую тень на верхнем фризе и потолке
+            // (она была из-за того, что 4 спота на y=11.76 светили строго вниз, а выше y=11.76 был холодный тёмный ambient)
+            // и добавляем мягкие тени от кафедр, колонн и расставляемой мебели.
+            EnhanceMainHallLighting(roomRoot, roomModelRoot, roomBounds, floorY);
+            reflectionIntensity = 1.05f;
+            exposure = 0.96f;
         }
 
         Camera mainCam = Camera.main;
@@ -124,7 +132,7 @@ public static class RoomLighting
             if (tone != null) tone.exposure = exposure;
         }
 
-        EnableProbesOnRenderers(roomModelRoot);
+        ConfigureRoomRenderers(roomModelRoot);
         ReflectionProbe probe = CreateRoomReflectionProbe(roomRoot, roomBounds, floorY, reflectionIntensity);
         return probe;
     }
@@ -140,13 +148,188 @@ public static class RoomLighting
         }
     }
 
-    public static void EnableProbesOnRenderers(Transform root)
+    public static void EnableProbesOnRenderers(Transform root, bool enableShadows = true)
     {
         if (root == null) return;
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>(true))
         {
             if (r == null) continue;
             r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+            if (enableShadows)
+            {
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
+            }
+        }
+    }
+
+    // Включает отражения и тени на мебели/колоннах/стенах комнаты, отключая отбрасывание теней
+    // только у самих плафонов люстр и потолочных светильников (чтобы они не рисовали «паутину» на полу и потолке).
+    static void ConfigureRoomRenderers(Transform roomModelRoot)
+    {
+        if (roomModelRoot == null) return;
+        foreach (Renderer r in roomModelRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == null) continue;
+            r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+            r.receiveShadows = true;
+
+            string n = r.name.ToLowerInvariant();
+            bool isLightFixture = n.Contains("люстр") || n.Contains("chandelier") || n.Contains("плафон")
+                || n.Contains("лампа") || n.Contains("lamp") || n.Contains("светильн") || n.Contains("подвес")
+                || n.Contains("led") || n.Contains("шина") || n.Contains("спот") || n.Contains("бра")
+                || n.Contains("фонарь") || n.Contains("candle") || n.Contains("skylight") || n.Contains("окно")
+                || n.Contains("остекл") || n.Contains("витраж") || n.Contains("панорам");
+
+            r.shadowCastingMode = isLightFixture ? ShadowCastingMode.Off : ShadowCastingMode.On;
+        }
+    }
+
+    // ---------- улучшение света Главного холла (убирает серую «тень» наверху + добавляет тени на пол) ----------
+
+    static void EnhanceMainHallLighting(Transform roomRoot, Transform roomModelRoot, Bounds roomBounds, float floorY)
+    {
+        // Тёплый дворцовый Trilight ambient вместо холодного сине-серого дефолта сцены —
+        // убирает голубовато-серый оттенок с белого фриза, карниза и кессонного потолка.
+        ApplyTrilight(
+            new Color(0.58f, 0.54f, 0.47f),
+            new Color(0.42f, 0.37f, 0.31f),
+            new Color(0.24f, 0.20f, 0.16f));
+
+        // 4 спота из hall.json на y=11.76 с углом 179° строго вниз создавали резкую тёмную полосу-отсечку
+        // прямо под карнизом и оставляли весь верхний фриз и потолок в тени.
+        // Переводим их в мягкий круговой Point-свет благородного тёплого оттенка, а лампы в люстрах (y=13.98)
+        // раскрываем шире, чтобы они мягко подсвечивали люстры, верхний фриз и кессонный потолок.
+        foreach (Light l in roomRoot.GetComponentsInChildren<Light>(true))
+        {
+            if (l == null) continue;
+            if (l.type == LightType.Spot)
+            {
+                l.type = LightType.Point;
+                l.color = new Color(1.0f, 0.95f, 0.85f);
+                l.intensity = 0.56f;
+                l.range = 42f;
+                l.shadows = LightShadows.None;
+                l.renderMode = LightRenderMode.ForcePixel;
+            }
+            else if (l.type == LightType.Point)
+            {
+                l.color = new Color(1.0f, 0.93f, 0.78f);
+                l.intensity = 0.88f;
+                l.range = 24f;
+                l.shadows = LightShadows.None;
+                l.renderMode = LightRenderMode.ForcePixel;
+            }
+        }
+
+        GameObject hallRig = new GameObject("MainHallCeilingAndShadowRig");
+        hallRig.transform.SetParent(roomRoot, false);
+
+        float roomH = Mathf.Max(roomBounds.size.y, 14f);
+
+        // Мягкий верхний свет от центрального стеклянного светового фонаря на потолке
+        GameObject sky = new GameObject("HallSkylightFill");
+        sky.transform.SetParent(hallRig.transform, false);
+        sky.transform.position = new Vector3(roomBounds.center.x, floorY + roomH * 0.84f, roomBounds.center.z);
+        Light skyL = sky.AddComponent<Light>();
+        skyL.type = LightType.Point;
+        skyL.color = new Color(1.0f, 0.98f, 0.93f);
+        skyL.intensity = 0.85f;
+        skyL.range = 44f;
+        skyL.shadows = LightShadows.None;
+        skyL.renderMode = LightRenderMode.ForcePixel;
+
+        // 2 ключевых верхних источника с мягкими реальными тенями (ниже люстр, выше кафедр и мебели) —
+        // кафедры, колонны и расставленные предметы отбрасывают мягкие тени на паркет без полосы на стенах!
+        float shadowY = floorY + roomH * 0.58f;
+        float[] zSh = { -14f, 14f };
+        for (int i = 0; i < zSh.Length; i++)
+        {
+            GameObject sh = new GameObject("HallShadowKey_" + i);
+            sh.transform.SetParent(hallRig.transform, false);
+            sh.transform.position = new Vector3(roomBounds.center.x, shadowY, roomBounds.center.z + zSh[i]);
+            sh.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            Light l = sh.AddComponent<Light>();
+            l.type = LightType.Spot;
+            l.spotAngle = 132f;
+            l.color = new Color(1.0f, 0.96f, 0.86f);
+            l.intensity = 1.05f;
+            l.range = 50f;
+            l.shadows = LightShadows.Soft;
+            l.shadowStrength = 0.68f;
+            l.shadowBias = 0.02f;
+            l.shadowNormalBias = 0.15f;
+            l.shadowNearPlane = 0.4f;
+            l.shadowResolution = LightShadowResolution.VeryHigh;
+            l.renderMode = LightRenderMode.ForcePixel;
+        }
+    }
+
+    // ---------- 2 мягких ключевых источника с реальными тенями для всех выставочных залов ----------
+
+    static void AddSoftShadowKeyLights(Transform roomRoot, Transform roomModelRoot, Bounds roomBounds, float floorY, Color tint, float intensity, float shadowStrength)
+    {
+        float roomW = Mathf.Max(roomBounds.size.x, 8f);
+        float roomH = Mathf.Max(roomBounds.size.y, 6f);
+        float roomL = Mathf.Max(roomBounds.size.z, 8f);
+        float roomSpan = Mathf.Max(roomW, roomL);
+
+        // Определяем сторону окон, чтобы тени мягко ложились ОТ окон вглубь зала (как в Blender Cycles)
+        Vector3 windowOffset = Vector3.zero;
+        Bounds winBounds = new Bounds();
+        bool hasWin = false;
+        foreach (Renderer r in roomModelRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == null) continue;
+            string n = r.name.ToLowerInvariant();
+            if (n.Contains("окно") || n.Contains("остекл") || n.Contains("витраж") || n.Contains("панорам") || n.Contains("window"))
+            {
+                if (!hasWin) { winBounds = r.bounds; hasWin = true; }
+                else winBounds.Encapsulate(r.bounds);
+            }
+        }
+        if (hasWin)
+        {
+            Vector3 toWin = winBounds.center - roomBounds.center;
+            toWin.y = 0f;
+            if (toWin.sqrMagnitude > 0.1f)
+                windowOffset = toWin.normalized * (Mathf.Min(roomW, roomL) * 0.14f);
+        }
+
+        // Высота чуть ниже люстр/подвесов, но значительно выше столов, кубков, растений и игрока ->
+        // идеальные мягкие тени под всей мебелью и экспонатами без теневых артефактов от люстр!
+        float keyY = floorY + roomH * 0.62f;
+        float[] zOffsets = { -roomL * 0.22f, roomL * 0.22f };
+
+        Color keyCol = Color.Lerp(Color.white, tint, 0.28f);
+
+        GameObject rig = new GameObject("SoftShadowKeyRig");
+        rig.transform.SetParent(roomRoot, false);
+
+        for (int i = 0; i < zOffsets.Length; i++)
+        {
+            Vector3 pos = new Vector3(roomBounds.center.x, keyY, roomBounds.center.z + zOffsets[i]) + windowOffset;
+            Vector3 target = new Vector3(roomBounds.center.x, floorY, roomBounds.center.z + zOffsets[i]) - windowOffset * 0.45f;
+            Vector3 dir = (target - pos).normalized;
+
+            GameObject go = new GameObject("RoomShadowKey_" + i);
+            go.transform.SetParent(rig.transform, false);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.LookRotation(dir, Vector3.forward);
+
+            Light l = go.AddComponent<Light>();
+            l.type = LightType.Spot;
+            l.spotAngle = 140f;
+            l.color = keyCol;
+            l.intensity = intensity;
+            l.range = Mathf.Max(roomSpan * 1.05f, 36f);
+            l.shadows = LightShadows.Soft;
+            l.shadowStrength = shadowStrength;
+            l.shadowBias = 0.02f;
+            l.shadowNormalBias = 0.15f;
+            l.shadowNearPlane = 0.4f;
+            l.shadowResolution = LightShadowResolution.VeryHigh;
+            l.renderMode = LightRenderMode.ForcePixel;
         }
     }
 
@@ -179,7 +362,6 @@ public static class RoomLighting
             : Path.GetFileNameWithoutExtension(d.roomModel.Replace('\\', '/')).ToLowerInvariant();
         string combined = (modelFile + " " + (d.id ?? "") + " " + (d.title ?? "")).ToLowerInvariant();
 
-        // Сначала точное совпадение по имени файла модели (.glb)
         if (!string.IsNullOrEmpty(modelFile))
         {
             if (presets.TryGetValue(modelFile, out RoomPreset exact))
@@ -239,15 +421,13 @@ public static class RoomLighting
         RenderSettings.ambientGroundColor = ground;
         RenderSettings.ambientIntensity = 1f;
         RenderSettings.reflectionIntensity = 1f;
-        // Обязательно обновляем сферические гармоники (SH), иначе PBR-шейдеры остаются на старом тёмном ambient!
         DynamicGI.UpdateEnvironment();
     }
 
-    // ---------- точное воссоздание светового рига из .blend ----------
+    // ---------- сбалансированное воссоздание светового рига из .blend (без пересвета) ----------
 
     static int SpawnBlenderLightRig(Transform roomModelRoot, RoomPreset preset, float roomScale)
     {
-        // Удаляем сломанные сырые лампы из glTF (в них нет AREA-ламп и завышены канделы)
         foreach (Light old in roomModelRoot.GetComponentsInChildren<Light>(true))
         {
             if (old != null) UnityEngine.Object.Destroy(old);
@@ -257,6 +437,10 @@ public static class RoomLighting
 
         GameObject rig = new GameObject("BlenderLightRig");
         rig.transform.SetParent(roomModelRoot, false);
+
+        // Нормируем общий множитель при большом количестве ламп, чтобы комнаты на 25-32 лампы не пересвечивались
+        // и оставляли запас контраста для мягких реальных теней от мебели и экспонатов.
+        float countScale = preset.lights.Count > 18 ? 0.72f : (preset.lights.Count < 12 ? 0.92f : 0.80f);
 
         int count = 0;
         foreach (PresetLight pl in preset.lights)
@@ -295,68 +479,65 @@ public static class RoomLighting
 
                 if (isCeilingUplight)
                 {
-                    // Подсветка кессонов и потолка вверх от люстр / LED-рам
                     l.type = LightType.Spot;
                     l.spotAngle = 158f;
                     l.range = 6.5f * roomScale;
-                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 90f) * 1.15f, 0.70f, 1.55f);
+                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 90f) * 0.62f, 0.35f, 0.90f) * countScale;
                 }
                 else if (isWideRoomBounce)
                 {
-                    // Большой потолочный рассеянный светильник / зенитный фонарь
                     l.type = LightType.Point;
-                    l.range = 16.5f * roomScale;
-                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 220f) * 1.35f, 0.85f, 1.85f);
+                    l.range = 15.5f * roomScale;
+                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 220f) * 0.65f, 0.40f, 0.95f) * countScale;
                 }
                 else if (isWindow)
                 {
-                    // Направленный дневной/закатный/янтарный свет из окон по всему залу
-                    localPos += localDir * 0.35f;   // чуть внутрь от переплёта рамы
+                    localPos += localDir * 0.35f;
                     l.type = LightType.Spot;
-                    l.spotAngle = 142f;
-                    l.range = 15.5f * roomScale;
-                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 280f) * 1.35f, 0.75f, 1.85f);
+                    l.spotAngle = 140f;
+                    l.range = 15.0f * roomScale;
+                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 280f) * 0.68f, 0.40f, 1.00f) * countScale;
                 }
                 else if (isChandelierOrMainDown)
                 {
-                    // Основной мягкий свет вниз от люстр / LED-рам / LED-шин
                     l.type = LightType.Spot;
-                    l.spotAngle = 150f;
-                    l.range = 14.0f * roomScale;
-                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 260f) * 1.40f, 0.80f, 1.90f);
+                    l.spotAngle = 148f;
+                    l.range = 13.5f * roomScale;
+                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 260f) * 0.68f, 0.42f, 1.00f) * countScale;
                 }
                 else
                 {
-                    // Акцентная подсветка панно, стендов, книжных шкафов, реек, видеостены, портала, витрин
-                    localPos += localDir * 0.15f;
+                    // Подсветка стендов, панно, книжных шкафов, реек, видеостены (мягко, без бликов на тексте)
+                    localPos += localDir * 0.18f;
                     l.type = LightType.Spot;
                     l.spotAngle = 122f;
-                    l.range = 8.0f * roomScale;
-                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 100f) * 1.05f, 0.45f, 1.45f);
+                    l.range = 7.5f * roomScale;
+                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 100f) * 0.50f, 0.25f, 0.78f) * countScale;
                 }
             }
             else if (ltype == "SPOT")
             {
+                bool isWallPosterSpot = ln.Contains("картин") || ln.Contains("надпис") || ln.Contains("чертёж") || ln.Contains("стеллаж");
                 l.type = LightType.Spot;
                 float deg = pl.spotDeg > 5f ? pl.spotDeg : 56f;
-                l.spotAngle = Mathf.Clamp(deg * 1.35f, 62f, 92f);
-                l.range = 11.5f * roomScale;
-                l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 150f) * 1.00f, 0.55f, 1.45f);
+                l.spotAngle = Mathf.Clamp(deg * 1.45f, 68f, 96f);
+                l.range = (isWallPosterSpot ? 8.5f : 11.5f) * roomScale;
+                float baseMul = isWallPosterSpot ? 0.36f : 0.52f;
+                l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 150f) * baseMul, 0.24f, 0.78f) * countScale;
             }
             else
             {
-                // POINT: настенные бра vs потолочные шары / лампы Эдисона / Example-комнаты
                 l.type = LightType.Point;
                 bool isSconce = ln.Contains("бра") || ln.Contains("sconce") || energy <= 42f;
                 if (isSconce)
                 {
-                    l.range = 4.2f * roomScale;
-                    l.intensity = 0.42f;
+                    l.range = 4.0f * roomScale;
+                    l.intensity = 0.26f;
                 }
                 else
                 {
-                    l.range = 14.5f * roomScale;
-                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 160f) * 1.12f, 0.65f, 1.50f);
+                    l.range = 14.0f * roomScale;
+                    l.intensity = Mathf.Clamp(Mathf.Sqrt(energy / 160f) * 0.56f, 0.34f, 0.80f) * countScale;
                 }
             }
 
@@ -369,8 +550,6 @@ public static class RoomLighting
         return count;
     }
 
-    // Восстанавливает HDR-эмиссию светильников точно как в .blend (glTF зажимает > 1.0 до 1.0),
-    // чтобы люстры, LED-ленты и окна ярко и правдоподобно отражались в глянцевом полу!
     static void ApplyPresetEmissives(Transform roomModelRoot, RoomPreset preset)
     {
         if (preset.emissives == null || preset.emissives.Count == 0) return;
@@ -399,13 +578,12 @@ public static class RoomLighting
                 bool hasGraphicTex = (mat.HasProperty("baseColorTexture") && mat.GetTexture("baseColorTexture") != null)
                                   || (mat.HasProperty("emissiveTexture") && mat.GetTexture("emissiveTexture") != null);
 
-                float maxStrength = hasGraphicTex ? 1.25f : 6.0f;
-                float strength = Mathf.Clamp(pe.strength, 0.1f, maxStrength);
+                float maxStrength = hasGraphicTex ? 1.05f : 4.2f;
+                float strength = Mathf.Clamp(pe.strength * (hasGraphicTex ? 0.92f : 0.78f), 0.1f, maxStrength);
 
-                // В glTF цвет светлого остекления в ИУЭФ был 0.65 — даём мягкий дневной HDR 1.35 для отражений в полу
                 string mn = mat.name.ToLowerInvariant();
                 if (!hasGraphicTex && (mn.Contains("светлое остекление") || mn.Contains("окно /")))
-                    strength = Mathf.Max(strength, 1.35f);
+                    strength = Mathf.Max(strength, 1.25f);
 
                 Color c = ToColor(pe.color, Color.white);
                 mat.EnableKeyword("_EMISSION");
@@ -414,7 +592,7 @@ public static class RoomLighting
         }
     }
 
-    // ---------- запасной режим для новых/чужих .glb-моделей без .blend-пресета ----------
+    // ---------- запасной режим для пользовательских .glb ----------
 
     static void NormalizeFallbackLights(Transform roomModelRoot, Bounds roomBounds, float floorY, float roomScale, RoomData d)
     {
@@ -435,13 +613,13 @@ public static class RoomLighting
             l.renderMode = LightRenderMode.ForcePixel;
             if (l.type == LightType.Spot)
             {
-                l.intensity = 1.0f;
+                l.intensity = 0.55f;
                 l.range = Mathf.Max(roomH * 1.7f, 28f);
-                l.spotAngle = Mathf.Clamp(l.spotAngle * 1.4f, 60f, 88f);
+                l.spotAngle = Mathf.Clamp(l.spotAngle * 1.4f, 62f, 90f);
             }
             else if (l.type == LightType.Point)
             {
-                l.intensity = 0.85f;
+                l.intensity = 0.48f;
                 l.range = Mathf.Max(roomSpan * 1.0f, 36f);
             }
         }
@@ -471,7 +649,7 @@ public static class RoomLighting
                 Light l = go.AddComponent<Light>();
                 l.type = LightType.Point;
                 l.color = new Color(1.0f, 0.97f, 0.92f);
-                l.intensity = 1.15f;
+                l.intensity = 0.62f;
                 l.range = range;
                 l.shadows = LightShadows.None;
                 l.renderMode = LightRenderMode.ForcePixel;
@@ -493,9 +671,9 @@ public static class RoomLighting
                 Color em = mat.GetColor("emissiveFactor");
                 float peak = Mathf.Max(em.r, Mathf.Max(em.g, em.b));
                 bool hasTex = mat.HasProperty("baseColorTexture") && mat.GetTexture("baseColorTexture") != null;
-                if (!hasTex && peak > 0.1f && peak < 2.8f)
+                if (!hasTex && peak > 0.1f && peak < 2.2f)
                 {
-                    float mul = 2.8f / peak;
+                    float mul = 2.2f / peak;
                     mat.SetColor("emissiveFactor", new Color(em.r * mul, em.g * mul, em.b * mul, 1f));
                 }
             }
@@ -512,7 +690,6 @@ public static class RoomLighting
         float roomH = Mathf.Max(roomBounds.size.y, 4f);
         float roomSpan = Mathf.Max(roomBounds.size.x, roomBounds.size.z, 12f);
 
-        // Захват на уровне взгляда/груди, чтобы перспективные отражения на полу совпадали с положением игрока
         Vector3 capturePos = new Vector3(roomBounds.center.x, floorY + Mathf.Clamp(roomH * 0.28f, 2.2f, 4.8f), roomBounds.center.z);
         probeGo.transform.position = capturePos;
 
@@ -526,7 +703,6 @@ public static class RoomLighting
         probe.importance = 100;
         probe.intensity = intensity;
         probe.blendDistance = 1.0f;
-        // Точный бокс комнаты для перспективной BoxProjection-проекции стен, потолка и окон на пол
         probe.size = roomBounds.size + new Vector3(0.4f, 0.4f, 0.4f);
         probe.center = roomBounds.center - capturePos;
         probe.nearClipPlane = 0.25f;

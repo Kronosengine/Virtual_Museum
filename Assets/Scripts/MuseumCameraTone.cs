@@ -7,9 +7,9 @@ using UnityEngine;
 [RequireComponent(typeof(Camera))]
 public class MuseumCameraTone : MonoBehaviour
 {
-    public float exposure = 1.12f;
-    public float glowStrength = 0.16f;
-    public float glowThreshold = 1.15f;
+    public float exposure = 0.94f;
+    public float glowStrength = 0.09f;
+    public float glowThreshold = 1.40f;
 
     private Material mat;
 

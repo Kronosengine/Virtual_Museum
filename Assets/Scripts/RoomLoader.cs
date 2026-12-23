@@ -87,7 +87,9 @@ public class RoomLoader : MonoBehaviour
         await Task.WhenAll(tasks);
         if (root == null) return false;
 
-        RoomLighting.EnableProbesOnRenderers(root);
+        FixOrphanedExitPortal(root, data);
+        foreach (RoomObject ro in root.GetComponentsInChildren<RoomObject>(true))
+            if (ro != null) RoomLighting.EnableProbesOnRenderers(ro.transform, true);
         Physics.SyncTransforms();
         _ = RefreshReflectionsDeferred(root);
         SetPlayerControl(true);
@@ -421,6 +423,7 @@ public class RoomLoader : MonoBehaviour
             furniture.name = string.IsNullOrEmpty(o.id) ? o.type : o.id;
             furniture.transform.SetParent(root, false);
             ApplyTransform(furniture.transform, o);
+            RoomLighting.EnableProbesOnRenderers(furniture.transform, true);
             furniture.AddComponent<RoomObject>().data = o;
             Physics.SyncTransforms();
             return;
@@ -442,6 +445,7 @@ public class RoomLoader : MonoBehaviour
             r.material.color = ParseColor(o.color);
         }
 
+        RoomLighting.EnableProbesOnRenderers(go.transform, true);
         go.AddComponent<RoomObject>().data = o;
         Physics.SyncTransforms();
     }
@@ -472,7 +476,7 @@ public class RoomLoader : MonoBehaviour
 
         AddColliderFromBounds(go);            // считаем границы, пока трансформ единичный
         ApplyTransform(go.transform, o);
-        RoomLighting.EnableProbesOnRenderers(go.transform);
+        RoomLighting.EnableProbesOnRenderers(go.transform, true);
         go.AddComponent<RoomObject>().data = o;
         Physics.SyncTransforms();
         return true;
@@ -826,6 +830,65 @@ public class RoomLoader : MonoBehaviour
         Physics.SyncTransforms();
         MovePlayerToSpawn(Data);
         return scaleChanged || shapeChanged;
+    }
+
+    // Если в старом JSON комнаты (например ИУЭФ) портал выхода (exit / exit_to_hall) стоит далеко от реальной 3D-двери
+    // (висит посреди зала), автоматически подтягиваем его прямо на полотно двери.
+    void FixOrphanedExitPortal(Transform root, RoomData d)
+    {
+        if (root == null || roomModelRoot == null || d == null || d.objects == null) return;
+
+        Bounds roomBounds;
+        Bounds doorBounds;
+        if (!TryGetRoomModelBounds(out roomBounds)) return;
+        if (!TryFindDoorBounds(out doorBounds)) return;
+
+        float floorY;
+        if (!TryGetRoomFloorY(out floorY)) floorY = 0f;
+        float playerHeight = GetPlayerWorldHeight();
+
+        foreach (RoomObject ro in root.GetComponentsInChildren<RoomObject>(true))
+        {
+            if (ro == null || ro.data == null) continue;
+            ObjectData o = ro.data;
+            if (!string.Equals(o.type, "portal", System.StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(o.id, "exit", System.StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(o.id, "exit_to_hall", System.StringComparison.OrdinalIgnoreCase)) continue;
+
+            Vector3 flatDiff = ro.transform.position - doorBounds.center;
+            flatDiff.y = 0f;
+            if (flatDiff.magnitude <= 3.5f) continue;
+
+            Vector3 toCenter = roomBounds.center - doorBounds.center;
+            toCenter.y = 0f;
+            Vector3 inward = Mathf.Abs(toCenter.x) > Mathf.Abs(toCenter.z)
+                ? new Vector3(Mathf.Sign(toCenter.x), 0f, 0f)
+                : new Vector3(0f, 0f, toCenter.z == 0f ? -1f : Mathf.Sign(toCenter.z));
+
+            bool alongZ = Mathf.Abs(inward.z) > 0.5f;
+            float doorWidth = alongZ ? doorBounds.size.x : doorBounds.size.z;
+            float doorDepth = alongZ ? doorBounds.size.z : doorBounds.size.x;
+            float doorHeight = Mathf.Max(doorBounds.size.y, playerHeight * 1.3f);
+            float thickness = Mathf.Max(doorDepth + 0.5f, 0.8f);
+
+            Vector3 portalPos = new Vector3(
+                doorBounds.center.x + inward.x * 0.25f,
+                Mathf.Max(doorBounds.center.y, floorY + doorHeight * 0.5f),
+                doorBounds.center.z + inward.z * 0.25f);
+
+            Vector3 portalScale = alongZ
+                ? new Vector3(Mathf.Max(doorWidth, 3.0f), doorHeight, thickness)
+                : new Vector3(thickness, doorHeight, Mathf.Max(doorWidth, 3.0f));
+
+            o.pos = ToArray(portalPos);
+            o.rot = new float[] { 0f, 0f, 0f };
+            o.scale = ToArray(portalScale);
+
+            ro.transform.localPosition = portalPos;
+            ro.transform.localEulerAngles = Vector3.zero;
+            ro.transform.localScale = portalScale;
+            Debug.Log($"[RoomLoader] Портал выхода '{o.id}' в комнате '{d.id}' автоматически выровнен по двери ({portalPos}).");
+        }
     }
 
     public void SetRoomModelScale(float s)
