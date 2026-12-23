@@ -51,7 +51,9 @@ public class AdminScreen : MonoBehaviour
     private ModeratorCard isBanCard = null;
     private GameObject infoAdminPanel;
     private GameObject listKeyPanel;
-    private const float InfoAdminSideX = 518f;
+    private const float InfoAdminSideX = 544f;
+    private const float InfoAdminSideY = -42f;
+    private const float InfoAdminScale = 1.22f;
 
     private void UpdateInfoAdminPosition()
     {
@@ -59,20 +61,21 @@ public class AdminScreen : MonoBehaviour
         RectTransform rt = infoAdminPanel.GetComponent<RectTransform>();
         if (rt == null) return;
 
+        rt.localScale = new Vector3(InfoAdminScale, InfoAdminScale, 1f);
+
         float targetX = InfoAdminSideX;
         RectTransform canvasRt = adminScreen != null ? adminScreen.transform.parent as RectTransform : null;
         if (canvasRt != null)
         {
             float halfCanvasW = canvasRt.rect.width * 0.5f;
-            float halfCardW = rt.rect.width > 1f ? rt.rect.width * 0.5f : 106f;
+            float baseW = rt.rect.width > 1f ? rt.rect.width : 212f;
+            float halfCardW = baseW * 0.5f * InfoAdminScale;
             float maxX = halfCanvasW - halfCardW - 12f;
             if (maxX > 133f)
                 targetX = Mathf.Min(InfoAdminSideX, maxX);
         }
 
-        Vector2 p = rt.anchoredPosition;
-        p.x = targetX;
-        rt.anchoredPosition = p;
+        rt.anchoredPosition = new Vector2(targetX, InfoAdminSideY);
     }
 
     private void EnsurePanelRefs()
