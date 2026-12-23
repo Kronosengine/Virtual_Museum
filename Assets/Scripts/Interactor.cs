@@ -52,6 +52,8 @@ public class Interactor : MonoBehaviour
         {
             enableMovementAtFrame = 0;
             if (movement != null) movement.enabled = true;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
         }
 
         // Режим чтения: игрок заморожен, панель не закрывается, если отвести взгляд

@@ -31,10 +31,10 @@ public class FirstPersonController : MonoBehaviour
     {
         // Esc - освободить курсор, клик - снова захватить
         if (Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
-        if (Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked
-    && !(EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())) LockCursor(true);
+        if (Input.GetMouseButtonDown(0) && (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
+            && !(EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())) LockCursor(true);
 
-        if (Cursor.lockState != CursorLockMode.Locked) return;
+        if (Cursor.lockState != CursorLockMode.Locked || Cursor.visible) return;
 
         Look();
         Move();
