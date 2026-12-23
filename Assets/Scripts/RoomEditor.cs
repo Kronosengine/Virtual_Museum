@@ -8,7 +8,7 @@ using UnityEngine.UI;
 // Кнопка «Инструменты» или F2 — открыть/закрыть режим правки
 // ЛКМ — выбрать объект, на который смотришь (удержание ЛКМ — перетащить)
 // G — взять объект и носить его (он следует за прицелом); ЛКМ — поставить, ПКМ — вернуть на место
-// Q / E — повернуть, R / F — выше / ниже, Z / X — уменьшить / увеличить (Shift = точнее)
+// Q / E — повернуть, R / F — выше / ниже, Колесо мыши — уменьшить / увеличить (Shift = точнее)
 // Delete — удалить, Ctrl+S — сохранить, F5 — отменить всё несохранённое
 // Tab — каталог (предметы для расстановки, комнаты, привязка комнаты к картине)
 // H — свернуть / развернуть панель подсказок
@@ -23,6 +23,12 @@ public partial class RoomEditor : MonoBehaviour
     [Header("Настройки")]
     public KeyCode toggleKey = KeyCode.F2;
     public float selectDistance = 80f;
+
+    // Пределы масштабирования предметов колесом мыши
+    private const float MinItemScale = 0.25f;
+    private const float MinThinAxisScale = 0.04f;
+    private const float MaxItemScale = 8.0f;
+    private const float MaxPortalScale = 15.0f;
 
     [Header("Интерфейс")]
     [SerializeField] private Button toolsButton;
@@ -497,17 +503,52 @@ public partial class RoomEditor : MonoBehaviour
             MarkDirty();
         }
 
-        float sc = (Input.GetKey(KeyCode.X) ? 1f : 0f) - (Input.GetKey(KeyCode.Z) ? 1f : 0f);
-        if (sc != 0f)
+        float wheel = Input.mouseScrollDelta.y;
+        if (Mathf.Abs(wheel) > 0.001f)
         {
-            float f = Mathf.Clamp(1f + sc * (fine ? 0.2f : 0.8f) * dt, 0.2f, 5f);
+            float stepBase = fine ? 1.03f : 1.12f;
+            float factor = Mathf.Pow(stepBase, wheel);
+            bool isPortal = selected.data != null && selected.data.type == "portal";
             Vector3 s = t.localScale;
-            s.x = Mathf.Clamp(s.x * f, 0.05f, 50f);
-            s.y = Mathf.Clamp(s.y * f, 0.05f, 50f);
-            if (selected.data.type != "portal") s.z = Mathf.Clamp(s.z * f, 0.05f, 50f);   // у картины толщину не меняем
-            t.localScale = s;
-            transformed = true;
-            MarkDirty();
+            bool keepThinX = isPortal && s.x < s.z && s.x < s.y;
+            bool keepThinZ = isPortal && !keepThinX;
+            float maxLimit = isPortal ? MaxPortalScale : MaxItemScale;
+            float maxAxis = keepThinX ? Mathf.Max(s.y, s.z) : (keepThinZ ? Mathf.Max(s.x, s.y) : Mathf.Max(s.x, Mathf.Max(s.y, s.z)));
+            float minAxis = keepThinX ? Mathf.Min(s.y, s.z) : (keepThinZ ? Mathf.Min(s.x, s.y) : Mathf.Min(s.x, Mathf.Min(s.y, s.z)));
+
+            float maxFactor = maxAxis > 1e-4f ? maxLimit / maxAxis : 1f;
+            float minFactor = Mathf.Max(
+                maxAxis > 1e-4f ? MinItemScale / maxAxis : 1f,
+                minAxis > 1e-4f ? MinThinAxisScale / minAxis : 1f);
+
+            float clampedFactor = wheel > 0f
+                ? Mathf.Min(factor, Mathf.Max(maxFactor, 1f))
+                : Mathf.Max(factor, Mathf.Min(minFactor, 1f));
+
+            if (Mathf.Abs(clampedFactor - 1f) < 1e-4f)
+            {
+                ShowToast(wheel > 0f ? "Достигнут максимальный размер" : "Достигнут минимальный размер");
+            }
+            else
+            {
+                Bounds beforeBounds;
+                bool keepBottom = !grabbing && TryGetBounds(selected, out beforeBounds);
+
+                if (!keepThinX) s.x *= clampedFactor;
+                s.y *= clampedFactor;
+                if (!keepThinZ) s.z *= clampedFactor;   // у картины/двери-портала толщину не меняем
+                t.localScale = s;
+
+                if (keepBottom)
+                {
+                    Bounds afterBounds;
+                    if (TryGetBounds(selected, out afterBounds))
+                        t.position += Vector3.up * (beforeBounds.min.y - afterBounds.min.y);
+                }
+
+                transformed = true;
+                MarkDirty();
+            }
         }
 
         if (transformed) Physics.SyncTransforms();
@@ -791,7 +832,7 @@ public partial class RoomEditor : MonoBehaviour
             "ЛКМ — выбрать объект; держать ЛКМ — перетащить\n" +
             "G — взять и носить (ЛКМ — поставить, ПКМ — отмена)\n" +
             "Q / E — повернуть     R / F — выше / ниже\n" +
-            "Z / X — уменьшить / увеличить  (Shift — точнее)\n" +
+            "Колесо мыши — уменьшить / увеличить  (Shift — точнее)\n" +
             "Delete — удалить\n" +
             "Tab — каталог (предметы, комнаты)\n" +
             "Ctrl+S — сохранить     F5 — отменить несохранённое\n" +

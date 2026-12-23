@@ -576,6 +576,226 @@ public class RoomLoader : MonoBehaviour
         return true;
     }
 
+    // Высота капсулы игрока в мировых единицах (учитывает масштаб Player)
+    public float GetPlayerWorldHeight()
+    {
+        if (player == null) return 5f;
+        CharacterController cc = player.GetComponent<CharacterController>();
+        float h = cc != null ? cc.height : 2f;
+        return Mathf.Max(1.5f, h * Mathf.Abs(player.lossyScale.y));
+    }
+
+    // Уровень пола (Y) текущей модели комнаты
+    public bool TryGetRoomFloorY(out float floorY)
+    {
+        floorY = 0f;
+        if (roomModelRoot == null) return false;
+
+        Renderer[] rs = roomModelRoot.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return false;
+
+        bool foundFloor = false;
+        float bestArea = 0f;
+        float bestTopY = 0f;
+
+        foreach (Renderer r in rs)
+        {
+            if (r == null) continue;
+            string n = r.name.ToLowerInvariant();
+            if (n.Contains("полк") || n.Contains("полотн") || n.Contains("потол") || n.Contains("shelf")) continue;
+            if (n.Contains("пол") || n.Contains("floor"))
+            {
+                Bounds rb = r.bounds;
+                float area = rb.size.x * rb.size.z;
+                if (area > bestArea && rb.size.y < Mathf.Max(2f, rb.size.x * 0.25f))
+                {
+                    bestArea = area;
+                    bestTopY = rb.max.y;
+                    foundFloor = true;
+                }
+            }
+        }
+
+        if (foundFloor)
+        {
+            floorY = bestTopY;
+            return true;
+        }
+
+        Bounds all;
+        if (TryGetRoomModelBounds(out all))
+        {
+            // У типовых моделей пол около y = 0, фундамент чуть ниже
+            floorY = (all.min.y <= 0.1f && all.min.y >= -2f) ? 0f : all.min.y;
+            return true;
+        }
+        return false;
+    }
+
+    // Находит мировые границы двери внутри модели комнаты (узлы с «Дверь» / «Door» в имени)
+    public bool TryFindDoorBounds(out Bounds doorBounds)
+    {
+        doorBounds = new Bounds();
+        if (roomModelRoot == null) return false;
+
+        Renderer[] rs = roomModelRoot.GetComponentsInChildren<Renderer>();
+        bool has = false;
+        foreach (Renderer r in rs)
+        {
+            if (r == null) continue;
+            string n = r.name.ToLowerInvariant();
+            if (!(n.Contains("дверь") || n.Contains("door"))) continue;
+            if (n.Contains("стена") || n.Contains("wall") || n.Contains("фриз") || n.Contains("над двер")) continue;
+
+            Bounds rb = r.bounds;
+            if (!IsFinite(rb.center) || !IsFinite(rb.size)) continue;
+            if (!has) { doorBounds = rb; has = true; }
+            else doorBounds.Encapsulate(rb);
+        }
+        return has;
+    }
+
+    // Автоматическая калибровка только что созданной комнаты по реальной геометрии .glb:
+    // 1) Масштаб комнаты под рост персонажа (если потолок слишком низкий или огромный).
+    // 2) Телепорт-выход ставится точно в дверь (или у дальней стены, если двери в модели нет).
+    // 3) Точка появления ставится внутри комнаты перед дверью, лицом в зал.
+    // Возвращает true, если потребовалось поменять масштаб (нужна перезагрузка коллайдеров).
+    public bool AutoConfigureNewRoom()
+    {
+        if (Data == null || roomModelRoot == null) return false;
+
+        Physics.SyncTransforms();
+        Bounds roomBounds;
+        if (!TryGetRoomModelBounds(out roomBounds) || roomBounds.size.y < 0.01f) return false;
+
+        float playerHeight = GetPlayerWorldHeight();
+        float curScale = RoomModelScale > 0.0001f ? RoomModelScale : 1f;
+        float nativeHeight = roomBounds.size.y / curScale;
+
+        // Целевая высота модели ~3.1 * рост игрока (~15.5-16 м при игроке 5 м, как в ИУЭФ при масштабе 3).
+        // Если нативная модель уже нормального размера (например hall.glb 21 м), оставляем масштаб 1.
+        float desiredScale = (nativeHeight >= playerHeight * 2.4f && nativeHeight <= playerHeight * 6.5f)
+            ? 1f
+            : Mathf.Clamp((playerHeight * 3.2f) / nativeHeight, 0.05f, 50f);
+
+        // Округляем масштаб близкий к целому (например 2.98 -> 3.0) для аккуратных чисел
+        float nearestHalf = Mathf.Round(desiredScale * 2f) * 0.5f;
+        if (nearestHalf >= 0.5f && Mathf.Abs(desiredScale - nearestHalf) / desiredScale < 0.06f)
+            desiredScale = nearestHalf;
+
+        bool scaleChanged = Mathf.Abs(desiredScale - curScale) / Mathf.Max(curScale, 0.01f) > 0.05f;
+        if (scaleChanged)
+        {
+            SetRoomModelScale(desiredScale);
+            Physics.SyncTransforms();
+            TryGetRoomModelBounds(out roomBounds);
+        }
+
+        float floorY;
+        if (!TryGetRoomFloorY(out floorY)) floorY = 0f;
+
+        Bounds doorBounds;
+        bool hasDoor = TryFindDoorBounds(out doorBounds);
+
+        Vector3 inward;
+        Vector3 portalPos;
+        Vector3 portalScale;
+        Vector3 spawnPos;
+
+        if (hasDoor)
+        {
+            // Направление от двери внутрь комнаты (по горизонтали, привязываем к ближайшей оси)
+            Vector3 toCenter = roomBounds.center - doorBounds.center;
+            toCenter.y = 0f;
+            if (Mathf.Abs(toCenter.x) > Mathf.Abs(toCenter.z))
+                inward = new Vector3(Mathf.Sign(toCenter.x), 0f, 0f);
+            else
+                inward = new Vector3(0f, 0f, toCenter.z == 0f ? -1f : Mathf.Sign(toCenter.z));
+
+            bool alongZ = Mathf.Abs(inward.z) > 0.5f;
+            float doorWidth = alongZ ? doorBounds.size.x : doorBounds.size.z;
+            float doorDepth = alongZ ? doorBounds.size.z : doorBounds.size.x;
+            float doorHeight = Mathf.Max(doorBounds.size.y, playerHeight * 1.3f);
+
+            // Зона портала чуть выступает внутрь комнаты перед полотном двери, чтобы луч Interactor всегда попадал в неё первым
+            float thickness = Mathf.Max(doorDepth + 0.5f, 0.8f);
+            portalPos = new Vector3(
+                doorBounds.center.x + inward.x * 0.25f,
+                Mathf.Max(doorBounds.center.y, floorY + doorHeight * 0.5f),
+                doorBounds.center.z + inward.z * 0.25f);
+
+            portalScale = alongZ
+                ? new Vector3(Mathf.Max(doorWidth, 3.0f), doorHeight, thickness)
+                : new Vector3(thickness, doorHeight, Mathf.Max(doorWidth, 3.0f));
+
+            float roomSpan = alongZ ? roomBounds.size.z : roomBounds.size.x;
+            float spawnDist = Mathf.Clamp(roomSpan * 0.18f, 4.0f, 7.5f);
+            spawnPos = new Vector3(
+                doorBounds.center.x + inward.x * spawnDist,
+                floorY + playerHeight * 0.5f + 0.35f,
+                doorBounds.center.z + inward.z * spawnDist);
+        }
+        else
+        {
+            // В модели нет узла двери: ставим выход вплотную к задней (+Z) стене, а не в центре комнаты
+            inward = Vector3.back;
+            float doorH = Mathf.Min(roomBounds.size.y * 0.65f, playerHeight * 1.75f);
+            float doorW = Mathf.Min(roomBounds.size.x * 0.3f, 6.0f);
+            portalPos = new Vector3(roomBounds.center.x, floorY + doorH * 0.5f, roomBounds.max.z - 0.6f);
+            portalScale = new Vector3(Mathf.Max(doorW, 2.5f), Mathf.Max(doorH, 4.5f), 0.6f);
+
+            float spawnDist = Mathf.Clamp(roomBounds.size.z * 0.22f, 3.5f, 7.0f);
+            spawnPos = new Vector3(roomBounds.center.x, floorY + playerHeight * 0.5f + 0.35f, roomBounds.max.z - spawnDist);
+        }
+
+        // Обновляем объект портала выхода в данных и в сцене
+        ObjectData exitData = null;
+        if (Data.objects != null)
+        {
+            foreach (ObjectData o in Data.objects)
+            {
+                if (o != null && o.type == "portal" && (o.id == "exit" || o.id == "exit_to_hall"))
+                {
+                    exitData = o;
+                    break;
+                }
+            }
+        }
+
+        bool shapeChanged = false;
+        if (exitData != null)
+        {
+            string targetShape = hasDoor ? "none" : "cube";
+            if (!string.Equals(exitData.shape, targetShape, System.StringComparison.OrdinalIgnoreCase))
+                shapeChanged = true;
+            exitData.shape = targetShape;
+            exitData.pos = ToArray(portalPos);
+            exitData.rot = new float[] { 0f, 0f, 0f };
+            exitData.scale = ToArray(portalScale);
+
+            if (roomRoot != null)
+            {
+                foreach (RoomObject ro in roomRoot.GetComponentsInChildren<RoomObject>())
+                {
+                    if (ro != null && ro.data == exitData)
+                    {
+                        ro.transform.localPosition = portalPos;
+                        ro.transform.localEulerAngles = Vector3.zero;
+                        ro.transform.localScale = portalScale;
+                        break;
+                    }
+                }
+            }
+        }
+
+        Data.spawn = ToArray(spawnPos);
+        Data.spawnYaw = Round(Mathf.Atan2(inward.x, inward.z) * Mathf.Rad2Deg);
+
+        Physics.SyncTransforms();
+        MovePlayerToSpawn(Data);
+        return scaleChanged || shapeChanged;
+    }
+
     public void SetRoomModelScale(float s)
     {
         if (Data == null) return;
@@ -686,10 +906,23 @@ public class RoomLoader : MonoBehaviour
     {
         if (player == null) return;
 
-        // CharacterController мешает телепортации, поэтому выключаем на момент переноса
+        Vector3 spawnPos = ToVector3(d.spawn);
+
+        // Гарантируем, что ноги персонажа не провалятся в пол при низком spawn.y
         CharacterController cc = player.GetComponent<CharacterController>();
-        if (cc != null) cc.enabled = false;
-        player.position = ToVector3(d.spawn);
+        if (cc != null)
+        {
+            float halfHeight = (cc.height * 0.5f) * Mathf.Abs(player.lossyScale.y);
+            float floorY;
+            if (TryGetRoomFloorY(out floorY))
+            {
+                float minSafeY = floorY + halfHeight + 0.2f;
+                if (spawnPos.y < minSafeY) spawnPos.y = minSafeY;
+            }
+            cc.enabled = false;
+        }
+
+        player.position = spawnPos;
         player.rotation = Quaternion.Euler(0f, d.spawnYaw, 0f);
         if (cc != null) cc.enabled = true;
     }

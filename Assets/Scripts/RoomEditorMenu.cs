@@ -49,7 +49,7 @@ public partial class RoomEditor
     private string newRoomTitle = "", newRoomId = "";
     private string confirmDeleteId;             // комната, у которой нажали «Удалить» один раз
     private string menuMessage = "";
-    private string heightText = "4.8";          // желаемая высота комнаты в метрах
+    private string heightText = "16.0";         // желаемая высота комнаты в метрах (под персонажа ростом ~5 м)
 
     private float menuInnerWidth = 500f;
     private GUIStyle tileTitleStyle, tileBigStyle, headerStyle, filterStyle;
@@ -363,7 +363,7 @@ public partial class RoomEditor
         ShowToast(ok ? "Вы в комнате: " + (loader.Data != null ? loader.Data.title : id) : "Не удалось открыть комнату " + id);
     }
 
-    void CreateRoom()
+    async void CreateRoom()
     {
         if (!Session.CanCreateRooms())
         {
@@ -382,56 +382,58 @@ public partial class RoomEditor
 
         RoomData d = BuildRoomData(id, title, newRoomModel.model);
         ContentStore.SaveRoom(id, JsonUtility.ToJson(d, true));
-        ShowToast("Комната создана: " + title + ". Если она кажется огромной или крошечной, настройте размер в каталоге.");
-        GoToRoom(id);
+
+        CloseMenu();
+        reloading = true;
+        grabbing = false;
+        bool ok = await loader.LoadRoom(id);
+        if (this == null) return;
+
+        if (ok)
+        {
+            // Подгоняем масштаб комнаты, ставим выход точно в дверь и спавн перед дверью лицом в зал
+            bool needsReload = loader.AutoConfigureNewRoom();
+            loader.SaveRoom();
+            if (needsReload)
+            {
+                await loader.LoadRoom(id);
+                if (this == null) return;
+            }
+            dirty = false;
+            ShowToast("Комната создана: " + title + ". Выход установлен в дверь.");
+        }
+        else
+        {
+            ShowToast("Не удалось открыть созданную комнату " + id);
+        }
+        reloading = false;
     }
 
-    // Если какая-то комната уже использует эту же модель, берём её настройки (свет, спавн, масштаб, выход) как образец.
+    // Создаёт чистые настройки новой комнаты с масштабом под персонажа и стартовым порталом выхода у двери
+    // (точные координаты двери и масштаб дополнительно калибруются в AutoConfigureNewRoom сразу после загрузки .glb).
     RoomData BuildRoomData(string id, string title, string modelPath)
     {
-        RoomData d = null;
-        foreach (RoomInfo r in ContentStore.ListRooms())
-        {
-            try
-            {
-                RoomData other = JsonUtility.FromJson<RoomData>(ContentStore.ReadText("Rooms/" + r.id + ".json"));
-                if (other != null && other.roomModel == modelPath)
-                {
-                    d = JsonUtility.FromJson<RoomData>(JsonUtility.ToJson(other));   // глубокая копия
-                    break;
-                }
-            }
-            catch (System.Exception) { }
-        }
-
-        if (d != null)
-        {
-            d.id = id;
-            d.title = title;
-            return d;
-        }
-
-        // Образца нет: безопасные настройки по умолчанию
-        d = new RoomData();
+        RoomData d = new RoomData();
         d.id = id;
         d.title = title;
         d.roomModel = modelPath;
+        d.roomModelScale = new float[] { 3f, 3f, 3f };
         d.colliders = "box";
-        d.spawn = new float[] { 0f, 1.5f, 0f };
-        d.spawnYaw = 0f;
-        d.modelLightScale = 0.001f;
-        d.modelLightRange = 10f;
-        d.ambientColor = "#6E6E78";
+        d.spawn = new float[] { 0f, 3f, 14f };
+        d.spawnYaw = 180f;
+        d.modelLightScale = 0.02f;
+        d.modelLightRange = 18f;
+        d.ambientColor = "#4A4A52";
 
         ObjectData exit = new ObjectData();
         exit.id = "exit";
         exit.type = "portal";
-        exit.shape = "cube";
-        exit.label = "Выход";
+        exit.shape = "none";
+        exit.label = "Главный холл";
         exit.target = loader.startRoomId;
         exit.color = "#3AA56B";
-        exit.pos = new float[] { 0f, 1.2f, 2f };
-        exit.scale = new float[] { 1.4f, 2.2f, 0.1f };
+        exit.pos = new float[] { 0f, 4.7f, 20.8f };
+        exit.scale = new float[] { 9f, 9.5f, 1.5f };
         d.objects = new ObjectData[] { exit };
         return d;
     }
@@ -827,10 +829,11 @@ public partial class RoomEditor
                 + b.size.x.ToString("0.0") + " × " + b.size.y.ToString("0.0") + " × " + b.size.z.ToString("0.0")
                 + " м, масштаб ×" + loader.RoomModelScale.ToString("0.###"), labelStyle);
 
-            if (b.size.y < 2.3f)
-                GUILayout.Label("Потолок ниже 2.3 м: рядом с ним игрок кажется огромным. Увеличьте комнату (кнопки ниже).", smallStyle);
-            else if (b.size.y > 15f)
-                GUILayout.Label("Потолок выше 15 м: игрок будет казаться крошечным. Возможно, комнату нужно уменьшить.", smallStyle);
+            float playerH = loader.GetPlayerWorldHeight();
+            if (b.size.y < playerH + 1.5f)
+                GUILayout.Label("Потолок ниже " + (playerH + 1.5f).ToString("0.0") + " м: персонаж слишком большой для этой комнаты. Увеличьте масштаб.", smallStyle);
+            else if (b.size.y > 35f)
+                GUILayout.Label("Потолок выше 35 м: персонаж будет казаться крошечным. Возможно, комнату нужно уменьшить.", smallStyle);
 
             GUI.enabled = canEdit;
             GUILayout.BeginHorizontal();
