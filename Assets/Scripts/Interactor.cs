@@ -33,6 +33,7 @@ public class Interactor : MonoBehaviour
     private float scroll;            // на сколько пикселей прокручен текст
     private float maxScroll;         // максимум прокрутки (считается в OnGUI)
     private int enableMovementAtFrame;   // кадр, на котором вернуть управление (0 = не нужно)
+    private bool relockCursorAfterClose; // true = закрыли по E (продолжаем ходить), false = закрыли по Esc (отпускаем курсор)
     private readonly Dictionary<string, string> textCache = new Dictionary<string, string>();
 
     private GUIStyle promptStyle, titleStyle, textStyle, toastStyle, hintStyle;
@@ -47,13 +48,21 @@ public class Interactor : MonoBehaviour
 
     void Update()
     {
-        // Управление возвращаем не в тот же кадр, когда закрыли панель: иначе Esc сразу отпустит курсор
+        // Управление возвращаем не в тот же кадр, когда закрыли панель
         if (enableMovementAtFrame != 0 && Time.frameCount >= enableMovementAtFrame)
         {
             enableMovementAtFrame = 0;
+            if (relockCursorAfterClose)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
             if (movement != null) movement.enabled = true;
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
         }
 
         // Режим чтения: игрок заморожен, панель не закрывается, если отвести взгляд
@@ -64,7 +73,8 @@ public class Interactor : MonoBehaviour
             scroll += keys * 500f * Time.unscaledDeltaTime;
             scroll = Mathf.Clamp(scroll, 0f, maxScroll);
 
-            if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape)) CloseInfo();
+            if (Input.GetKeyDown(KeyCode.E)) CloseInfo(true);
+            else if (Input.GetKeyDown(KeyCode.Escape)) CloseInfo(false);
             return;
         }
 
@@ -111,9 +121,15 @@ public class Interactor : MonoBehaviour
         if (movement != null) movement.enabled = false;   // пока читаем, не ходим и не вертим камерой
     }
 
-    void CloseInfo()
+    void CloseInfo(bool relockCursor)
     {
         opened = null;
+        relockCursorAfterClose = relockCursor;
+        if (!relockCursor)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
         enableMovementAtFrame = Time.frameCount + 1;
     }
 
@@ -208,8 +224,8 @@ public class Interactor : MonoBehaviour
         float w = Screen.width, h = Screen.height;
         Texture2D white = Texture2D.whiteTexture;
 
-        // Точка-прицел в центре (пока читаем, не нужна)
-        if (opened == null)
+        // Точка-прицел в центре (пока читаем или открыт курсор/окна, не нужна)
+        if (opened == null && Cursor.lockState == CursorLockMode.Locked && !Cursor.visible)
         {
             GUI.color = new Color(1f, 1f, 1f, 0.8f);
             GUI.DrawTexture(new Rect(w / 2f - 2f, h / 2f - 2f, 4f, 4f), white);
