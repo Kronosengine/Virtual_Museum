@@ -520,7 +520,7 @@ public partial class RoomEditor
         EnsureMenuStyles();
 
         float pw = Mathf.Min(640f, w * 0.52f);
-        Rect panel = new Rect(w - pw - 16f, 16f, pw, h - 32f);
+        Rect panel = new Rect(w - pw - 16f, 84f, pw, h - 100f);
         menuInnerWidth = panel.width - 28f - 22f;   // минус поля и полоса прокрутки
 
         GUI.color = new Color(0.07f, 0.07f, 0.09f, 0.96f);

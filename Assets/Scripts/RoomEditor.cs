@@ -778,7 +778,7 @@ public partial class RoomEditor : MonoBehaviour
                         + (dirty ? "   [не сохранено]" : "") + selShort
                         + "\nTab — каталог   H — подсказки   F2 — выход";
             float lh = smallStyle.CalcHeight(new GUIContent(line), pw - 24f);
-            Rect small = new Rect(16f, 16f, pw, lh + 14f);
+            Rect small = new Rect(16f, 84f, pw, lh + 14f);
             GUI.color = new Color(0f, 0f, 0f, 0.65f);
             GUI.DrawTexture(small, white);
             GUI.color = !canEdit ? new Color(1f, 0.65f, 0.55f) : (dirty ? new Color(1f, 0.75f, 0.7f) : Color.white);
@@ -801,7 +801,7 @@ public partial class RoomEditor : MonoBehaviour
             ? "Нет ключа доступа к этой комнате (редактирование заблокировано)"
             : (selected == null ? "Выбранного объекта нет" : "Выбрано: " + Describe(selected) + (IsMovable(selected) ? "" : "\n(часть модели комнаты, двигать нельзя)"));
 
-        Rect panel = new Rect(16f, 16f, pw, 0f);
+        Rect panel = new Rect(16f, 84f, pw, 0f);
         float hHints = smallStyle.CalcHeight(new GUIContent(hints), panel.width - 32f);
         float hSel = labelStyle.CalcHeight(new GUIContent(sel), panel.width - 32f);
         panel.height = 14f + 30f + 28f + (dirty ? 28f : 0f) + hHints + 10f + hSel + 14f;
