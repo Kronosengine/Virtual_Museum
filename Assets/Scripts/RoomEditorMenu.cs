@@ -130,10 +130,38 @@ public partial class RoomEditor
     static string FriendlyModelTitle(string fileNameWithoutExt)
     {
         string s = fileNameWithoutExt ?? "";
+        if (string.Equals(s, "Billiard_Table", StringComparison.OrdinalIgnoreCase)) return "Бильярдный стол";
+        if (string.Equals(s, "Billiard_Cue_Rack", StringComparison.OrdinalIgnoreCase)) return "Стойка с киями";
         if (s.StartsWith("Table_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(6);
         else if (s.StartsWith("Trophy_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
         else if (s.StartsWith("Example_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
         return s.Replace('_', ' ');
+    }
+
+    static bool IsBilliardServerModel(string fileNameWithoutExt)
+    {
+        string low = (fileNameWithoutExt ?? "").ToLowerInvariant();
+        return (low.Contains("billiard") && low.Contains("table"))
+            || (low.Contains("cue") && low.Contains("rack"));
+    }
+
+    static string FindServerModelByPredicate(Func<string, bool> predicate)
+    {
+        List<string> dirs = new List<string> { "Models/Furniture", "Models/load_models", "Models/Items" };
+        foreach (string extra in ModelStore.ListSubfolders())
+        {
+            if (!string.Equals(extra, "Models/Rooms", StringComparison.OrdinalIgnoreCase) && !dirs.Contains(extra))
+                dirs.Add(extra);
+        }
+        foreach (string dir in dirs)
+        {
+            foreach (string rel in ModelStore.ListFiles(dir))
+            {
+                string raw = Path.GetFileNameWithoutExtension(rel);
+                if (predicate(raw)) return rel;
+            }
+        }
+        return null;
     }
 
     void AddServerModels(string folder, string categoryTitle, ItemFilter group, string objType, Color accent)
@@ -141,6 +169,9 @@ public partial class RoomEditor
         foreach (string rel in ModelStore.ListFiles(folder))
         {
             string rawName = Path.GetFileNameWithoutExtension(rel);
+            // Бильярдный стол и стойку показываем в отдельной категории «Бильярд (интерактив)» без дублей
+            if (IsBilliardServerModel(rawName)) continue;
+
             string display = FriendlyModelTitle(rawName);
             allItems.Add(new Entry
             {
@@ -162,17 +193,24 @@ public partial class RoomEditor
         allItems.Clear();
         roomModelEntries.Clear();
 
-        // 0. Интерактивный бильярд (стол и стойка с киями — отдельные предметы, ставятся в любой зал)
+        // 0. Интерактивный бильярд: берём .glb с сервера (как остальные предметы), а если офлайн — встроенный запасной вариант
+        string serverBilliardTable = FindServerModelByPredicate(n => n.ToLowerInvariant().Contains("billiard") && n.ToLowerInvariant().Contains("table"));
+        string serverCueRack = FindServerModelByPredicate(n => n.ToLowerInvariant().Contains("cue") && n.ToLowerInvariant().Contains("rack"));
+
         allItems.Add(new Entry
         {
             category = "Бильярд (интерактив)", filterGroup = ItemFilter.Furniture3D, title = "Бильярдный стол",
-            baseId = "billiard_table", type = "furniture", shape = "billiard_table",
+            baseId = "Billiard_Table", type = "furniture",
+            shape = serverBilliardTable != null ? "cube" : "billiard_table",
+            model = serverBilliardTable,
             color = new Color(0.10f, 0.45f, 0.28f), scale = Vector3.one
         });
         allItems.Add(new Entry
         {
             category = "Бильярд (интерактив)", filterGroup = ItemFilter.Furniture3D, title = "Стойка с киями",
-            baseId = "cue_rack", type = "interactive", shape = "cue_rack",
+            baseId = "Billiard_Cue_Rack", type = "interactive",
+            shape = serverCueRack != null ? "cube" : "cue_rack",
+            model = serverCueRack,
             label = "Стойка с киями", info = "Подойдите и нажмите E, чтобы взять или поставить бильярдный кий.",
             color = new Color(0.45f, 0.28f, 0.14f), scale = Vector3.one
         });

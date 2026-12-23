@@ -516,10 +516,40 @@ public class RoomLoader : MonoBehaviour
 
         AddColliderFromBounds(go);            // считаем границы, пока трансформ единичный
         ApplyTransform(go.transform, o);
+        AttachSpecialModelComponents(go, o.model);
         RoomLighting.EnableProbesOnRenderers(go.transform, true);
         go.AddComponent<RoomObject>().data = o;
         Physics.SyncTransforms();
         return true;
+    }
+
+    // Автоматически оживляет интерактивные .glb-модели с сервера (бильярдный стол и стойку с киями)
+    static void AttachSpecialModelComponents(GameObject go, string modelRel)
+    {
+        if (go == null || string.IsNullOrEmpty(modelRel)) return;
+        string name = Path.GetFileNameWithoutExtension(modelRel.Replace('\\', '/')).ToLowerInvariant();
+
+        if (name.Contains("billiard") && name.Contains("table"))
+        {
+            if (go.GetComponent<BilliardTableController>() == null)
+                go.AddComponent<BilliardTableController>();
+        }
+        else if (name.Contains("cue") && name.Contains("rack"))
+        {
+            BilliardCueRack rack = go.GetComponent<BilliardCueRack>();
+            if (rack == null) rack = go.AddComponent<BilliardCueRack>();
+
+            List<GameObject> cues = new List<GameObject>();
+            foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == null) continue;
+                string tn = t.name;
+                if (tn == "RackCue_0" || tn == "RackCue_1" || tn == "RackCue_2" || tn == "RackCue_3")
+                    cues.Add(t.gameObject);
+            }
+            cues.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            rack.rackCues = cues.ToArray();
+        }
     }
 
     // Коробка-коллайдер по размерам модели (считаем в локальном пространстве go без опоры на PhysX-кэш)

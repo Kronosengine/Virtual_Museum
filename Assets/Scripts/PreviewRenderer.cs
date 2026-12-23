@@ -118,6 +118,21 @@ public class PreviewRenderer : MonoBehaviour
             return;
         }
 
+        // Для превью серверного бильярдного стола добавляем шары в пирамиде прямо на сукно
+        string lowModel = (modelRel ?? "").ToLowerInvariant();
+        if (lowModel.Contains("billiard") && lowModel.Contains("table"))
+        {
+            Vector2[] positions = BilliardModels.GetInitialRackPositions();
+            for (int i = 0; i < 16; i++)
+            {
+                GameObject sp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                sp.transform.SetParent(go.transform, false);
+                sp.transform.localPosition = new Vector3(positions[i].x, BilliardModels.ClothY + BilliardModels.BallRadius, positions[i].y);
+                sp.transform.localScale = Vector3.one * (BilliardModels.BallRadius * 2f);
+                sp.GetComponent<Renderer>().sharedMaterial = BilliardModels.GetBallMaterial(i);
+            }
+        }
+
         Finish(key, go);
         await Task.Yield();     // дать кадру закончиться, потом освобождать данные модели
         gltf.Dispose();
