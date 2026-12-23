@@ -28,8 +28,10 @@ public class BilliardPlayerController : MonoBehaviour
     private LineRenderer aimLineMain;
     private LineRenderer aimLineTarget;
     private LineRenderer ghostRing;
+    private LineRenderer selectedBallRing;
     private Material aimMatMain;
     private Material aimMatTarget;
+    private Material aimMatSelect;
 
     // Состояние прицеливания и удара
     private BilliardTableController activeTable;
@@ -83,6 +85,7 @@ public class BilliardPlayerController : MonoBehaviour
         if (aimLineMain != null) Destroy(aimLineMain.gameObject);
         if (aimLineTarget != null) Destroy(aimLineTarget.gameObject);
         if (ghostRing != null) Destroy(ghostRing.gameObject);
+        if (selectedBallRing != null) Destroy(selectedBallRing.gameObject);
     }
 
     void OnRoomChanged()
@@ -138,7 +141,7 @@ public class BilliardPlayerController : MonoBehaviour
     void EnsureCueVisual()
     {
         if (cueRoot != null) return;
-        cueRoot = BilliardModels.BuildCueVisual("FirstPersonBilliardCue", 3.45f);
+        cueRoot = BilliardModels.BuildCueVisual("FirstPersonBilliardCue", 3.95f);
         // Кий от 1-го лица — не бросает теней на камеру, но отражает свет зала
         foreach (Renderer r in cueRoot.GetComponentsInChildren<Renderer>(true))
         {
@@ -159,11 +162,14 @@ public class BilliardPlayerController : MonoBehaviour
 
         aimMatMain = new Material(unlit) { color = new Color(0.98f, 0.94f, 0.72f, 0.85f) };
         aimMatTarget = new Material(unlit) { color = new Color(0.45f, 0.95f, 0.65f, 0.85f) };
+        aimMatSelect = new Material(unlit) { color = new Color(1.0f, 0.84f, 0.32f, 0.92f) };
 
         aimLineMain = CreateGuideLine("BilliardAimMain", aimMatMain, 0.022f, 2);
         aimLineTarget = CreateGuideLine("BilliardAimTarget", aimMatTarget, 0.020f, 2);
         ghostRing = CreateGuideLine("BilliardGhostRing", aimMatMain, 0.018f, 25);
         ghostRing.loop = true;
+        selectedBallRing = CreateGuideLine("BilliardSelectedRing", aimMatSelect, 0.020f, 25);
+        selectedBallRing.loop = true;
 
         HideAimGuides();
     }
@@ -189,6 +195,7 @@ public class BilliardPlayerController : MonoBehaviour
         if (aimLineMain != null) aimLineMain.enabled = false;
         if (aimLineTarget != null) aimLineTarget.enabled = false;
         if (ghostRing != null) ghostRing.enabled = false;
+        if (selectedBallRing != null) selectedBallRing.enabled = false;
     }
 
     void ShowCueToast(string msg)
@@ -386,7 +393,7 @@ public class BilliardPlayerController : MonoBehaviour
             }
 
             Vector3 dir = strikeAimDir.normalized;
-            Vector3 tiltedDir = (dir + Vector3.down * 0.11f).normalized;
+            Vector3 tiltedDir = ComputeCueStrikeDirection(strikeBallPos, dir);
             targetTipPos = strikeBallPos - tiltedDir * (ballR + offsetAlong);
             targetRot = Quaternion.LookRotation(tiltedDir, Vector3.up);
 
@@ -400,8 +407,7 @@ public class BilliardPlayerController : MonoBehaviour
             float ballR = activeTable.GetWorldBallRadius();
             float pull = charging ? (chargePower * MaxPullback) : (0.14f + Mathf.Sin(bobPhase) * 0.015f);
             Vector3 dir = lockedAimDir.normalized;
-            // Кий слегка наклонён сверху вниз (~6°), чтобы не цеплять борт стола и отлично смотрелся от 1-го лица
-            Vector3 tiltedDir = (dir + Vector3.down * 0.11f).normalized;
+            Vector3 tiltedDir = ComputeCueStrikeDirection(lockedBallPos, dir);
             targetTipPos = lockedBallPos - tiltedDir * (ballR + pull);
             targetRot = Quaternion.LookRotation(tiltedDir, Vector3.up);
 
@@ -463,40 +469,62 @@ public class BilliardPlayerController : MonoBehaviour
         return best;
     }
 
+    // Вычисляет естественный угол наклона кия от положения камеры к шару, чтобы кий
+    // всегда уходил турняком к игроку (вниз-вправо от глаз), а не парил отдельно над столом.
+    Vector3 ComputeCueStrikeDirection(Vector3 ballWorldPos, Vector3 flatAimDir)
+    {
+        if (cam == null) return (flatAimDir + Vector3.down * 0.12f).normalized;
+        float eyeAboveBall = Mathf.Max(0.15f, (cam.position.y - 0.32f) - ballWorldPos.y);
+        Vector3 flatToBall = ballWorldPos - cam.position;
+        flatToBall.y = 0f;
+        float horizDist = Mathf.Max(0.9f, flatToBall.magnitude);
+        float slope = Mathf.Clamp(eyeAboveBall / horizDist, 0.06f, 0.36f);
+        return (flatAimDir + Vector3.down * slope).normalized;
+    }
+
+    // Выбирает ровно тот шар в пределах досягаемости кия, на который реально наведён прицел в центре экрана.
+    // Если луч проходит через несколько шаров — берётся ближайший к прицелу (а при равенстве — ближайший к игроку).
     int FindAimedBall(BilliardTableController table)
     {
         if (table == null || cam == null || table.Balls.Count == 0) return -1;
-        float maxBallReach = 8.5f * Mathf.Max(0.75f, Mathf.Abs(table.transform.lossyScale.x));
 
-        // 1. Приоритет — белый биток (0): широкий удобный конус взгляда (~34°)
-        BilliardTableController.BallState cue = table.GetCueBall();
-        if (cue != null && !cue.pocketed && !cue.sinking)
-        {
-            Vector3 wp = table.GetBallWorldPosition(cue);
-            Vector3 toBall = wp - cam.position;
-            float dist = toBall.magnitude;
-            if (dist > 0.25f && dist <= maxBallReach)
-            {
-                float dot = Vector3.Dot(cam.forward, toBall / dist);
-                if (dot > 0.82f) return 0;
-            }
-        }
+        float tableScale = Mathf.Max(0.75f, Mathf.Abs(table.transform.lossyScale.x));
+        float ballR = table.GetWorldBallRadius();
+        // Реальная досягаемость кия (~4.0 м от глаз до шара — турняк всегда остаётся у игрока, не улетает на другой край стола!)
+        float maxBallReach = 4.1f * tableScale;
+        float maxRayOffset = ballR * 3.4f;
 
-        // 2. Если игрок смотрит прямо в конкретный цветной шар (свободная игра / пирамида) — можно ударить и по нему
         int bestIdx = -1;
-        float bestDot = 0.965f; // ~15°
-        for (int i = 1; i < table.Balls.Count; i++)
+        float bestScore = float.MaxValue;
+
+        for (int i = 0; i < table.Balls.Count; i++)
         {
             BilliardTableController.BallState b = table.Balls[i];
             if (b.pocketed || b.sinking) continue;
+
             Vector3 wp = table.GetBallWorldPosition(b);
             Vector3 toBall = wp - cam.position;
             float dist = toBall.magnitude;
-            if (dist <= 0.25f || dist > maxBallReach) continue;
-            float dot = Vector3.Dot(cam.forward, toBall / dist);
-            if (dot > bestDot)
+            if (dist < 0.35f || dist > maxBallReach) continue;
+
+            // Проекция на луч взгляда из центра экрана
+            float along = Vector3.Dot(toBall, cam.forward);
+            if (along <= 0.25f) continue;
+
+            // Перпендикулярный промах луча взгляда мимо центра шара (в метрах)
+            Vector3 closestOnRay = cam.position + cam.forward * along;
+            float perpDist = Vector3.Distance(wp, closestOnRay);
+
+            // Угловой допуск (~11°), чтобы выбирать именно тот шар, на который смотрит игрок
+            float cosAngle = along / dist;
+            if (cosAngle < 0.980f && perpDist > maxRayOffset) continue;
+            if (perpDist > maxRayOffset * 1.45f) continue;
+
+            // Небольшой приоритет строго по точности наведения + чуть ближе к игроку
+            float score = perpDist + along * 0.025f;
+            if (score < bestScore)
             {
-                bestDot = dot;
+                bestScore = score;
                 bestIdx = i;
             }
         }
@@ -522,18 +550,25 @@ public class BilliardPlayerController : MonoBehaviour
         aimLineMain.SetPosition(0, startW + lift);
         aimLineMain.SetPosition(1, hitW + lift);
 
-        // Кольцо «призрачного шара» в точке контакта
+        // Кольцо «призрачного шара» в точке контакта и золотое кольцо вокруг выбранного шара
         ghostRing.enabled = true;
         ghostRing.startWidth = r * 0.12f;
         ghostRing.endWidth = r * 0.12f;
+
+        selectedBallRing.enabled = true;
+        selectedBallRing.startWidth = r * 0.16f;
+        selectedBallRing.endWidth = r * 0.16f;
+
         Vector3 right = table.transform.right;
         Vector3 fwd = table.transform.forward;
+        Vector3 clothBase = startW - table.transform.up * (r * 0.88f);
         int segs = ghostRing.positionCount;
         for (int i = 0; i < segs; i++)
         {
             float a = ((float)i / segs) * Mathf.PI * 2f;
-            Vector3 pt = hitW + lift + (right * Mathf.Cos(a) + fwd * Mathf.Sin(a)) * r;
-            ghostRing.SetPosition(i, pt);
+            Vector3 ringDir = right * Mathf.Cos(a) + fwd * Mathf.Sin(a);
+            ghostRing.SetPosition(i, hitW + lift + ringDir * r);
+            selectedBallRing.SetPosition(i, clothBase + ringDir * (r * 1.18f));
         }
 
         // Короткая зелёная стрелка направления прицельного шара после удара
@@ -573,23 +608,27 @@ public class BilliardPlayerController : MonoBehaviour
 
         if (!HasCue || Cursor.lockState != CursorLockMode.Locked || Cursor.visible) return;
 
-        // Верхняя правая компактная карточка бильярда
-        float cardW = 390f;
-        float cardH = activeTable != null ? 104f : 76f;
+        // Верхняя правая компактная карточка бильярда (ширина с запасом, текст не обрезается)
+        float cardW = 445f;
+        float cardH = activeTable != null ? 106f : 78f;
         Rect card = new Rect(w - cardW - 18f, 76f, cardW, cardH);
         MuseumUITheme.DrawWoodPanel(card, 0.95f, true);
 
         GUIStyle hdr = MuseumUITheme.HeaderBrass;
         GUIStyle sub = MuseumUITheme.SmallCream;
 
+        string targetLabel = "";
+        if (activeTable != null && aimedBallIndex >= 0)
+            targetLabel = aimedBallIndex == 0 ? "  ·  Цель: Биток" : $"  ·  Цель: Шар №{aimedBallIndex}";
+
         string status = activeTable != null
-            ? $"БИЛЬЯРД  ·  Забито: {activeTable.PocketedNumbers.Count} / 15"
+            ? $"БИЛЬЯРД  ·  Забито: {activeTable.PocketedNumbers.Count} / 15{targetLabel}"
             : "КИЙ В РУКАХ  ·  Подойдите к бильярдному столу";
         GUI.Label(new Rect(card.x + 14f, card.y + 8f, card.width - 28f, 22f), status, hdr);
 
-        string hint1 = "ЛКМ (удерж.) — удар  ·  ПКМ — отмена  ·  Ctrl — присед";
+        string hint1 = "ЛКМ (удерж.) — удар · ПКМ — отмена · Ctrl — присед";
         string hint2 = activeTable != null
-            ? "R — собрать пирамиду  ·  Q / E на стойке — убрать кий"
+            ? "R — собрать пирамиду · Q / E на стойке — убрать"
             : "E на стойке или Q — поставить кий обратно";
         GUI.Label(new Rect(card.x + 14f, card.y + 30f, card.width - 28f, 20f), hint1, sub);
         GUI.Label(new Rect(card.x + 14f, card.y + 50f, card.width - 28f, 20f), hint2, sub);
