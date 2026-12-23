@@ -471,7 +471,7 @@ public class AdminScreen : MonoBehaviour
                 }
                 return;
             }
-            keys = response.permission;
+            keys = Session.EnsureMandatoryKeys(response.permission);
         }
         catch (Exception ex)
         {

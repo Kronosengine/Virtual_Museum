@@ -144,6 +144,40 @@ public static class Session
         return IsAdmin || HasKey("DELETE_ROOMS") || HasKey("delete_room");
     }
 
+    // Гарантирует наличие обязательных ключей (например EDIT_ROOM_HALL для Главного холла),
+    // даже если на сервере в таблице keys их ещё не добавили. Дубликаты исключаются.
+    public static string[] EnsureMandatoryKeys(string[] serverKeys)
+    {
+        List<string> list = new List<string>();
+        if (serverKeys != null)
+        {
+            foreach (string k in serverKeys)
+                if (!string.IsNullOrWhiteSpace(k) && !ContainsKeyIgnoreCase(list, k))
+                    list.Add(k.Trim());
+        }
+
+        if (!ContainsKeyIgnoreCase(list, "EDIT_ROOM_HALL"))
+        {
+            // Вставляем сразу после CREATE_ROOMS / DELETE_ROOMS — первым среди залов
+            int insertAt = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                string u = list[i].ToUpperInvariant();
+                if (u == "CREATE_ROOMS" || u == "DELETE_ROOMS") insertAt = i + 1;
+            }
+            list.Insert(insertAt, "EDIT_ROOM_HALL");
+        }
+
+        return list.ToArray();
+    }
+
+    static bool ContainsKeyIgnoreCase(List<string> list, string key)
+    {
+        for (int i = 0; i < list.Count; i++)
+            if (string.Equals(list[i], key, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     // Человекочитаемое русское название ключа для отображения в ЛК модератора и админа
     // (при этом в запросы на сервер отправляется исходный строковый ключ).
     public static string FormatKeyDisplayName(string rawKey)

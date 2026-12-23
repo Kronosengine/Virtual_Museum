@@ -119,13 +119,14 @@ public class ModerScreen : MonoBehaviour
 
             this.currentKeys = granted;
             Session.SetPermissions(granted);
-            if (allKeys.permission == null) { return; }
+            string[] availableKeys = Session.EnsureMandatoryKeys(allKeys.permission);
+            if (availableKeys.Length == 0) { return; }
 
             var fitter = prefabsConteiner.GetComponent<ContentSizeFitter>();
             if (fitter == null) fitter = prefabsConteiner.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            foreach (var key in allKeys.permission)
+            foreach (var key in availableKeys)
             {
                 GameObject newPrefab = Instantiate(prefab, prefabsConteiner, false);
                 KeyPrefabCode keyView = newPrefab.GetComponent<KeyPrefabCode>();
