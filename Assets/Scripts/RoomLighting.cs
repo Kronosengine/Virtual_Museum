@@ -81,9 +81,8 @@ public static class RoomLighting
         bool hasCustomJsonLights = d.lights != null && d.lights.Length > 0;
         float roomScale = Mathf.Max(0.1f, Mathf.Abs(roomModelRoot.lossyScale.x));
 
-        string presetKey;
+        string presetKey = null;
         RoomPreset preset = hasCustomJsonLights ? null : FindPreset(d, out presetKey);
-        if (hasCustomJsonLights) presetKey = null;
 
         float reflectionIntensity = 0.9f;
         float exposure = 1.12f;
