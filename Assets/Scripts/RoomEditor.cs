@@ -44,6 +44,7 @@ public partial class RoomEditor : MonoBehaviour
     private Vector3 grabStartPos;
     private Quaternion grabStartRot;
     private int grabStartFrame;
+    private int lastDeleteFrame = -1;
     private bool dirty;
     private bool reloading;
     private bool spawning;
@@ -295,6 +296,27 @@ public partial class RoomEditor : MonoBehaviour
         }
 
         if (selected != null) HandleObjectKeys();
+        else if (hovered != null && IsDeletePressed()) TryDeleteHoveredOrSelected();
+    }
+
+    static bool IsDeletePressed()
+    {
+        return Input.GetKeyDown(KeyCode.Delete)
+            || Input.GetKeyDown(KeyCode.Backspace)
+            || Input.GetKeyDown(KeyCode.KeypadPeriod)
+            || Input.GetKeyDown(KeyCode.X);
+    }
+
+    void TryDeleteHoveredOrSelected()
+    {
+        if (lastDeleteFrame == Time.frameCount) return;
+        lastDeleteFrame = Time.frameCount;
+
+        RoomObject target = selected != null ? selected : hovered;
+        if (target == null) return;
+        selected = target;
+        if (RequireRoomAccess()) DeleteSelected();
+        else selected = null;
     }
 
     async Task ToggleAsync()
@@ -465,9 +487,9 @@ public partial class RoomEditor : MonoBehaviour
 
     void HandleObjectKeys()
     {
-        if (Input.GetKeyDown(KeyCode.Delete))
+        if (IsDeletePressed())
         {
-            if (RequireRoomAccess()) DeleteSelected();
+            TryDeleteHoveredOrSelected();
             return;
         }
 
@@ -771,6 +793,16 @@ public partial class RoomEditor : MonoBehaviour
 
         if (Active)
         {
+            // Запасной перехват Delete/Backspace через IMGUI (если фокус/раскладка в Unity Editor съедает Input.GetKeyDown(Delete))
+            if (!menuOpen && !reloading && Cursor.lockState == CursorLockMode.Locked
+                && Event.current.type == EventType.KeyDown
+                && (Event.current.keyCode == KeyCode.Delete || Event.current.keyCode == KeyCode.Backspace)
+                && (selected != null || hovered != null))
+            {
+                TryDeleteHoveredOrSelected();
+                Event.current.Use();
+            }
+
             if (Event.current.type == EventType.Repaint)
             {
                 Bounds b;
@@ -788,7 +820,7 @@ public partial class RoomEditor : MonoBehaviour
                 string titleText = Describe(hovered);
                 string subText = !CanEditCurrentRoom()
                     ? "нет ключа доступа к этой комнате"
-                    : (IsMovable(hovered) ? "клик — выбрать · держать ЛКМ — перетащить" : "часть модели комнаты");
+                    : (IsMovable(hovered) ? "клик — выбрать · держать ЛКМ — перетащить · Del / Backspace / X — удалить" : "часть модели комнаты");
 
                 float bw = Mathf.Clamp(Mathf.Max(
                     toastStyle.CalcSize(new GUIContent(titleText)).x,
@@ -837,7 +869,7 @@ public partial class RoomEditor : MonoBehaviour
             "G — взять и носить (ЛКМ — поставить, ПКМ — отмена)\n" +
             "Q / E — повернуть     R / F — выше / ниже\n" +
             "Колесо мыши — уменьшить / увеличить  (Shift — точнее)\n" +
-            "Delete — удалить\n" +
+            "Delete / Backspace / X — удалить\n" +
             "Tab — каталог (предметы, комнаты)\n" +
             "Ctrl+S — сохранить     F5 — отменить несохранённое\n" +
             "H — свернуть это окно     F2 — выйти из режима";
