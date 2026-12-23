@@ -531,7 +531,7 @@ public partial class RoomEditor : MonoBehaviour
             }
             else
             {
-                Bounds beforeBounds;
+                Bounds beforeBounds = default(Bounds);
                 bool keepBottom = !grabbing && TryGetBounds(selected, out beforeBounds);
 
                 if (!keepThinX) s.x *= clampedFactor;
