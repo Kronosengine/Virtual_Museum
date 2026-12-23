@@ -57,6 +57,7 @@ public class CloseOrOpenPass : MonoBehaviour
         try
         {
             int index = Array.IndexOf(buttons, button);
+            if (index < 0 || buttonImages == null || index >= buttonImages.Length) return;
             buttonImages[index].sprite = closeEye;
             textBoxes[index].contentType = ContentType.Password;
             isPressed[index] = false;
