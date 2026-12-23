@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -20,15 +21,61 @@ public class FirstPersonController : MonoBehaviour
     private CharacterController controller;
     private float verticalVelocity;
     private float cameraPitch;
+    private readonly List<GameObject> modalWindows = new List<GameObject>();
+
+    private static readonly string[] ModalWindowNames =
+    {
+        "WindowLogin", "WindowRegister", "WindowForgot",
+        "WindowCode", "WindowModer", "WindowAdmin"
+    };
 
     void Start()
     {
         controller = GetComponent<CharacterController>();
+        CacheModalWindows();
         LockCursor(true);
+    }
+
+    void CacheModalWindows()
+    {
+        modalWindows.Clear();
+        Canvas canvas = FindObjectOfType<Canvas>();
+        if (canvas == null) return;
+
+        Transform root = canvas.transform;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform child = root.GetChild(i);
+            for (int k = 0; k < ModalWindowNames.Length; k++)
+            {
+                if (child.name == ModalWindowNames[k])
+                {
+                    modalWindows.Add(child.gameObject);
+                    break;
+                }
+            }
+        }
+    }
+
+    bool IsAnyModalOpen()
+    {
+        for (int i = 0; i < modalWindows.Count; i++)
+        {
+            if (modalWindows[i] != null && modalWindows[i].activeInHierarchy)
+                return true;
+        }
+        return false;
     }
 
     void Update()
     {
+        // Пока открыто любое окно входа/регистрации/кода/ЛК, курсор свободен и камера не вращается
+        if (IsAnyModalOpen())
+        {
+            if (Cursor.lockState == CursorLockMode.Locked || !Cursor.visible) LockCursor(false);
+            return;
+        }
+
         // Esc - освободить курсор, клик - снова захватить
         if (Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
         if (Input.GetMouseButtonDown(0) && (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
