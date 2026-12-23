@@ -130,6 +130,7 @@ public class RoomLoader : MonoBehaviour
         if (roomRoot != null) Destroy(roomRoot.gameObject);
         roomModelRoot = null;
         roomReflectionProbe = null;
+        RoomLighting.ResetEnvironment();
 
         // Освобождаем память, занятую загруженными моделями и картинами
         foreach (GltfImport gltf in loadedModels) gltf.Dispose();
@@ -576,15 +577,16 @@ public class RoomLoader : MonoBehaviour
     public void RefreshReflections()
     {
         if (roomReflectionProbe != null)
-            roomReflectionProbe.RenderProbe();
+            RoomLighting.BakeProbeAndBind(roomReflectionProbe);
     }
 
     async Task RefreshReflectionsDeferred(Transform expectedRoot)
     {
-        if (roomReflectionProbe != null) roomReflectionProbe.RenderProbe();
+        // Ждём 2 кадра, чтобы Deferred-свет, SH-окружение и HDR-эмиссия материалов полностью обновились на GPU
+        await Task.Yield();
         await Task.Yield();
         if (this == null || roomRoot != expectedRoot || roomReflectionProbe == null) return;
-        roomReflectionProbe.RenderProbe();
+        RoomLighting.BakeProbeAndBind(roomReflectionProbe);
     }
 
     // ---------- размер комнаты и точка входа (используется редактором) ----------
