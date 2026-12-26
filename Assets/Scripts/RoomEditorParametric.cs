@@ -251,11 +251,10 @@ public partial class RoomEditor
             if (imgs.Count == 0) GUILayout.Label("На сервере пока нет картинок.", smallStyle);
             foreach (MediaStore.MediaItem it in imgs)
             {
-                if (GUILayout.Button("  " + it.name, filterStyle, GUILayout.Height(24f)))
-                {
-                    string p = it.path;
-                    Defer(() => { surf.texturePath = p; paramShowSurfaceTexPicker = false; ApplyParametricConfigLive(cfg); });
-                }
+                string p = it.path;
+                DrawSelectableMediaRow(it, string.Equals(surf.texturePath, p, StringComparison.OrdinalIgnoreCase), null,
+                    () => { surf.texturePath = p; paramShowSurfaceTexPicker = false; ApplyParametricConfigLive(cfg); },
+                    () => { if (string.Equals(surf.texturePath, p, StringComparison.OrdinalIgnoreCase)) { surf.texturePath = ""; ApplyParametricConfigLive(cfg); } });
             }
         }
 
@@ -345,11 +344,10 @@ public partial class RoomEditor
                     Defer(() => { win.backdropImage = ""; paramWindowTexPickerIdx = -1; ApplyParametricConfigLive(cfg); });
                 foreach (MediaStore.MediaItem it in MediaStore.GetByType("image"))
                 {
-                    if (GUILayout.Button("  " + it.name, filterStyle, GUILayout.Height(23f)))
-                    {
-                        string p = it.path;
-                        Defer(() => { win.backdropImage = p; paramWindowTexPickerIdx = -1; ApplyParametricConfigLive(cfg); });
-                    }
+                    string p = it.path;
+                    DrawSelectableMediaRow(it, string.Equals(win.backdropImage, p, StringComparison.OrdinalIgnoreCase), null,
+                        () => { win.backdropImage = p; paramWindowTexPickerIdx = -1; ApplyParametricConfigLive(cfg); },
+                        () => { if (string.Equals(win.backdropImage, p, StringComparison.OrdinalIgnoreCase)) { win.backdropImage = ""; ApplyParametricConfigLive(cfg); } });
                 }
             }
         }

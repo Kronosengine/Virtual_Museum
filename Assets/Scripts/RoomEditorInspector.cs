@@ -24,6 +24,7 @@ public partial class RoomEditor
     private bool inspectorShowTvVideoPicker;
     private bool inspectorShowTvCoverPicker;
     private bool inspectorShowGallerySlidePicker;
+    private string inspectorConfirmDeleteMedia;
 
     public bool IsInspectorOpen => inspectorOpen;
 
@@ -59,6 +60,7 @@ public partial class RoomEditor
         inspectorShowTvVideoPicker = false;
         inspectorShowTvCoverPicker = false;
         inspectorShowGallerySlidePicker = false;
+        inspectorConfirmDeleteMedia = null;
         inspectorScroll = Vector2.zero;
 
         if (movement != null) movement.enabled = false;
@@ -90,6 +92,64 @@ public partial class RoomEditor
     {
         inspectorStatus = msg ?? "";
         inspectorStatusIsError = isError;
+    }
+
+    // Строка выбора картинки/видео с кнопкой удаления «×» прямо справа (2 клика: «×» -> «?»)
+    void DrawSelectableMediaRow(MediaStore.MediaItem it, bool isSelected, string prefixOverride, Action onSelect, Action onAfterDeleted = null)
+    {
+        if (it == null) return;
+        bool confirming = inspectorConfirmDeleteMedia == it.path;
+        string lbl = prefixOverride != null ? (prefixOverride + it.name) : ((isSelected ? "✓ " : "  ") + it.name);
+
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button(lbl, isSelected ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
+            Defer(onSelect);
+        GUI.enabled = !inspectorUploading;
+        if (GUILayout.Button(confirming ? "?" : "×", confirming ? MuseumUITheme.ButtonDanger : filterStyle, GUILayout.Width(28f), GUILayout.Height(26f)))
+        {
+            string delPath = it.path;
+            string delName = it.name;
+            Defer(() =>
+            {
+                if (inspectorConfirmDeleteMedia == delPath)
+                {
+                    inspectorConfirmDeleteMedia = null;
+                    _ = DeleteMediaFromInspectorAsync(delPath, delName, onAfterDeleted);
+                }
+                else
+                {
+                    inspectorConfirmDeleteMedia = delPath;
+                    SetInspectorStatus($"Нажмите красную «?» ещё раз, чтобы удалить «{delName}» с сервера.");
+                }
+            });
+        }
+        GUI.enabled = true;
+        GUILayout.EndHorizontal();
+    }
+
+    async Task DeleteMediaFromInspectorAsync(string path, string name, Action onAfterDeleted)
+    {
+        if (inspectorUploading) return;
+        inspectorUploading = true;
+        SetInspectorStatus("Удаляю «" + name + "» с сервера...");
+        try
+        {
+            MediaStore.UploadResult res = await MediaStore.DeleteMediaFileAsync(path);
+            if (this == null) return;
+            if (res != null && res.ok)
+            {
+                onAfterDeleted?.Invoke();
+                SetInspectorStatus("Файл удалён с сервера: " + name);
+            }
+            else
+            {
+                SetInspectorStatus(res != null && !string.IsNullOrEmpty(res.res) ? res.res : "Не удалось удалить файл.", true);
+            }
+        }
+        finally
+        {
+            inspectorUploading = false;
+        }
     }
 
     async Task UploadMediaWithCallbackAsync(bool isVideo, Action<MediaStore.UploadResult> onSuccess)
@@ -277,11 +337,10 @@ public partial class RoomEditor
             foreach (MediaStore.MediaItem it in vids)
             {
                 bool selV = string.Equals(cfg.videoPath, it.path, StringComparison.OrdinalIgnoreCase);
-                if (GUILayout.Button((selV ? "✓ " : "  ") + it.name, selV ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
-                {
-                    string captured = it.path;
-                    Defer(() => { cfg.videoPath = captured; tv.SaveConfigToData(); MarkDirty(); inspectorShowTvVideoPicker = false; });
-                }
+                string captured = it.path;
+                DrawSelectableMediaRow(it, selV, null,
+                    () => { cfg.videoPath = captured; tv.SaveConfigToData(); MarkDirty(); inspectorShowTvVideoPicker = false; },
+                    () => { if (string.Equals(cfg.videoPath, captured, StringComparison.OrdinalIgnoreCase)) { cfg.videoPath = ""; tv.SaveConfigToData(); MarkDirty(); } });
             }
         }
 
@@ -309,11 +368,10 @@ public partial class RoomEditor
             foreach (MediaStore.MediaItem it in imgs)
             {
                 bool selI = string.Equals(cfg.previewImagePath, it.path, StringComparison.OrdinalIgnoreCase);
-                if (GUILayout.Button((selI ? "✓ " : "  ") + it.name, selI ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
-                {
-                    string captured = it.path;
-                    Defer(() => { cfg.previewImagePath = captured; tv.SaveConfigToData(); MarkDirty(); inspectorShowTvCoverPicker = false; });
-                }
+                string captured = it.path;
+                DrawSelectableMediaRow(it, selI, null,
+                    () => { cfg.previewImagePath = captured; tv.SaveConfigToData(); MarkDirty(); inspectorShowTvCoverPicker = false; },
+                    () => { if (string.Equals(cfg.previewImagePath, captured, StringComparison.OrdinalIgnoreCase)) { cfg.previewImagePath = ""; tv.SaveConfigToData(); MarkDirty(); } });
             }
         }
 
@@ -455,18 +513,15 @@ public partial class RoomEditor
                 inspectorSubScroll = GUILayout.BeginScrollView(inspectorSubScroll, GUILayout.Height(Mathf.Min(130f, imgs.Count * 28f + 8f)));
                 foreach (MediaStore.MediaItem it in imgs)
                 {
-                    if (GUILayout.Button("+ " + it.name, filterStyle, GUILayout.Height(25f)))
+                    string capPath = it.path;
+                    string capName = Path.GetFileNameWithoutExtension(it.name);
+                    DrawSelectableMediaRow(it, false, "+ ", () =>
                     {
-                        string capPath = it.path;
-                        string capName = Path.GetFileNameWithoutExtension(it.name);
-                        Defer(() =>
-                        {
-                            AddOrReplaceGallerySlide(cfg, mode, capPath, capName);
-                            gal.SaveConfigToData();
-                            MarkDirty();
-                            if (mode == "single") inspectorShowGallerySlidePicker = false;
-                        });
-                    }
+                        AddOrReplaceGallerySlide(cfg, mode, capPath, capName);
+                        gal.SaveConfigToData();
+                        MarkDirty();
+                        if (mode == "single") inspectorShowGallerySlidePicker = false;
+                    });
                 }
                 GUILayout.EndScrollView();
             }
@@ -551,16 +606,10 @@ public partial class RoomEditor
                     foreach (MediaStore.MediaItem it in imgs)
                     {
                         bool selImg = string.Equals(d.image, it.path, StringComparison.OrdinalIgnoreCase);
-                        if (GUILayout.Button((selImg ? "✓ " : "  ") + it.name, selImg ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
-                        {
-                            string captured = it.path;
-                            Defer(() =>
-                            {
-                                _ = loader.ApplyObjectImageAsync(selected, captured);
-                                MarkDirty();
-                                inspectorShowImagePicker = false;
-                            });
-                        }
+                        string captured = it.path;
+                        DrawSelectableMediaRow(it, selImg, null,
+                            () => { _ = loader.ApplyObjectImageAsync(selected, captured); MarkDirty(); inspectorShowImagePicker = false; },
+                            () => { if (string.Equals(d.image, captured, StringComparison.OrdinalIgnoreCase)) { _ = loader.ApplyObjectImageAsync(selected, ""); MarkDirty(); } });
                     }
                 }
             }
@@ -636,11 +685,10 @@ public partial class RoomEditor
                     foreach (MediaStore.MediaItem it in items)
                     {
                         bool selM = string.Equals(d.fMediaPath, it.path, StringComparison.OrdinalIgnoreCase);
-                        if (GUILayout.Button((selM ? "✓ " : "  ") + it.name, selM ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
-                        {
-                            string captured = it.path;
-                            Defer(() => { d.fMediaPath = captured; MarkDirty(); });
-                        }
+                        string captured = it.path;
+                        DrawSelectableMediaRow(it, selM, null,
+                            () => { d.fMediaPath = captured; MarkDirty(); },
+                            () => { if (string.Equals(d.fMediaPath, captured, StringComparison.OrdinalIgnoreCase)) { d.fMediaPath = ""; MarkDirty(); } });
                     }
                     GUILayout.EndScrollView();
                 }
