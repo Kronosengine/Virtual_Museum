@@ -68,30 +68,39 @@ public class PreviewRenderer : MonoBehaviour
     {
         if (Has(key)) return;
 
-        GameObject go;
-        string shLow = (shape ?? "").ToLowerInvariant();
-        if (shLow == "tv_screen")
+        GameObject go = null;
+        try
         {
-            go = TVScreenController.BuildProceduralShell("PreviewTV");
-        }
-        else if (shLow == "easel")
-        {
-            go = GalleryPropController.BuildProceduralEasel("PreviewEasel");
-        }
-        else if (ProceduralShapes.IsProcedural(shape))
-        {
-            go = ProceduralShapes.Build(shape, color, false);
-        }
-        else
-        {
-            go = GameObject.CreatePrimitive(ShapeToPrimitive(shape));
-            go.GetComponent<Renderer>().material.color = color;
-        }
+            string shLow = (shape ?? "").ToLowerInvariant();
+            if (shLow == "tv_screen")
+            {
+                go = TVScreenController.BuildProceduralShell("PreviewTV");
+            }
+            else if (shLow == "easel")
+            {
+                go = GalleryPropController.BuildProceduralEasel("PreviewEasel");
+            }
+            else if (ProceduralShapes.IsProcedural(shape))
+            {
+                go = ProceduralShapes.Build(shape, color, false);
+            }
+            else
+            {
+                go = GameObject.CreatePrimitive(ShapeToPrimitive(shape));
+                go.GetComponent<Renderer>().material.color = color;
+            }
 
-        go.transform.SetParent(transform, false);
-        go.transform.localPosition = Vector3.zero;
-        go.transform.localScale = scale;
-        Finish(key, go);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localScale = scale;
+            Finish(key, go);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning("Превью фигуры '" + shape + "': " + e.Message);
+            failed.Add(key);
+            if (go != null) Destroy(go);
+        }
     }
 
     // Модель .glb из папки Models/Items

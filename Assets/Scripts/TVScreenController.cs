@@ -87,7 +87,8 @@ public class TVScreenController : MonoBehaviour
         led.transform.SetParent(root.transform, false);
         led.transform.localPosition = new Vector3(1.62f, -1.00f, 0.088f);
         led.transform.localScale = new Vector3(0.10f, 0.025f, 0.01f);
-        Material ledMat = new Material(Shader.Find("Unlit/Color"));
+        Shader ledShader = Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+        Material ledMat = new Material(ledShader);
         ledMat.color = MuseumUITheme.TapeGreen;
         led.GetComponent<Renderer>().sharedMaterial = ledMat;
 
@@ -139,10 +140,10 @@ public class TVScreenController : MonoBehaviour
 
         proximityCollider = GetComponent<Collider>();
 
-        // Светящийся экранный материал (Unlit/Texture — видео и превью яркие, чёткие и без грязных теней)
-        Shader unlit = Shader.Find("Unlit/Texture");
-        if (unlit == null) unlit = Shader.Find("Standard");
+        // Светящийся экранный материал (Unlit/Texture -> Sprites/Default -> Standard — гарантированно работает в standalone .exe!)
+        Shader unlit = Shader.Find("Unlit/Texture") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
         screenMat = new Material(unlit);
+        screenMat.color = Color.white;
         placeholderTex = BuildStandbyTexture(512, 288);
         screenMat.mainTexture = placeholderTex;
         if (screenRenderer != null)

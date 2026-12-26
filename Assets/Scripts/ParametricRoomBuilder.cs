@@ -256,7 +256,8 @@ public static class ParametricRoomBuilder
 
     static void BuildGalleryCeilingLights(Transform parent, float w, float l, float h)
     {
-        Material fixtureMat = new Material(Shader.Find("Unlit/Color"));
+        Shader fixShader = Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+        Material fixtureMat = new Material(fixShader);
         fixtureMat.color = new Color(1.0f, 0.98f, 0.94f, 1f);
 
         int cols = w >= 24f ? 2 : 1;
@@ -349,8 +350,9 @@ public static class ParametricRoomBuilder
         pr.shadowCastingMode = ShadowCastingMode.Off;
         pr.receiveShadows = false;
 
-        Shader unlit = Shader.Find("Unlit/Texture");
-        Material paneMat = new Material(unlit != null ? unlit : Shader.Find("Standard"));
+        Shader unlit = Shader.Find("Unlit/Texture") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+        Material paneMat = new Material(unlit);
+        paneMat.color = Color.white;
         paneMat.mainTexture = BuildDefaultSkyWindowTexture(256, 256);
         pr.sharedMaterial = paneMat;
 

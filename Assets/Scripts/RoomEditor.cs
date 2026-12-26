@@ -1218,7 +1218,7 @@ public partial class RoomEditor : MonoBehaviour
                     DrawBox(b, grabbing ? new Color(0.4f, 1f, 0.5f, 1f) : new Color(1f, 0.85f, 0.2f, 1f), 3f);
             }
 
-            DrawPanel(white);
+            if (!freeFlySetup) DrawPanel(white);
             if (freeFlySetup) DrawFreeFlyBanner(w);
             if (requirementsOpen)
             {

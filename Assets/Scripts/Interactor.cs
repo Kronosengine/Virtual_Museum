@@ -586,8 +586,8 @@ public class Interactor : MonoBehaviour
         GUI.color = Color.white;
 
         IReadOnlyList<string> trail = RoomNavigation.RouteStack;
-        float panelW = Mathf.Clamp(w * 0.44f, 440f, 640f);
-        float desiredH = Mathf.Clamp(165f + trail.Count * 62f, 260f, h - 130f);
+        float panelW = Mathf.Clamp(w * 0.46f, 460f, 660f);
+        float desiredH = Mathf.Clamp(215f + trail.Count * 66f, 340f, h - 120f);
         Rect panel = new Rect((w - panelW) * 0.5f, Mathf.Max(68f, (h - desiredH) * 0.5f + 10f), panelW, desiredH);
 
         Rect footerRect;
