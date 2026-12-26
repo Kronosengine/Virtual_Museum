@@ -797,29 +797,27 @@ public class MuseumAppUI : MonoBehaviour
 
         roomChipStyle = new GUIStyle(GUI.skin.label)
         {
-            font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
+            font = MuseumUITheme.MonoBoldFont,
             fontSize = 13,
-            fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleLeft,
             clipping = TextClipping.Clip
         };
-        roomChipStyle.normal.textColor = MuseumUITheme.InkMuted;
+        roomChipStyle.normal.textColor = new Color(0.88f, 0.85f, 0.77f, 1f);
 
         keyRowStyle = new GUIStyle(MuseumUITheme.ButtonSmall)
         {
             alignment = TextAnchor.MiddleLeft,
-            padding = new RectOffset(10, 10, 4, 4),
+            padding = new RectOffset(10, 10, 3, 5),
             fontSize = 13
         };
 
         darkTitleStyle = new GUIStyle(GUI.skin.label)
         {
-            font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
+            font = MuseumUITheme.DisplayFont ?? MuseumUITheme.MonoBoldFont,
             fontSize = 16,
-            fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleLeft
         };
-        darkTitleStyle.normal.textColor = Color.white;
+        darkTitleStyle.normal.textColor = MuseumUITheme.LabelPaper;
     }
 
     void OnGUI()
@@ -915,17 +913,17 @@ public class MuseumAppUI : MonoBehaviour
 
         // Левая часть: бейдж + название + текущий зал
         float leftMaxX = xRight - 10f;
-        Rect rTag = new Rect(14f, 11f, 52f, 28f);
-        MuseumUITheme.DrawPillBadge(rTag, Session.IsAdmin ? "ADM" : "MOD", MuseumUITheme.NasaRed, Color.white);
+        Rect rTag = new Rect(12f, 9f, 52f, 28f);
+        MuseumUITheme.DrawPillBadge(rTag, Session.IsAdmin ? "ADM" : "MOD", MuseumUITheme.TapeRed, MuseumUITheme.LabelPaper);
 
-        Rect rBrand = new Rect(74f, 0f, Mathf.Min(210f, Mathf.Max(80f, leftMaxX - 74f)), TopBarHeight);
+        Rect rBrand = new Rect(72f, 0f, Mathf.Min(216f, Mathf.Max(80f, leftMaxX - 72f)), TopBarHeight - 6f);
         GUI.Label(rBrand, "ВИРТУАЛЬНЫЙ МУЗЕЙ", MuseumUITheme.BrandTitle);
 
-        float chipX = 286f;
+        float chipX = 290f;
         if (leftMaxX - chipX > 140f)
         {
-            GUI.color = new Color(MuseumUITheme.InkBlack.r, MuseumUITheme.InkBlack.g, MuseumUITheme.InkBlack.b, 0.25f);
-            GUI.DrawTexture(new Rect(chipX - 10f, 13f, 1f, TopBarHeight - 26f), Texture2D.whiteTexture);
+            GUI.color = new Color(0.95f, 0.90f, 0.80f, 0.25f);
+            GUI.DrawTexture(new Rect(chipX - 10f, 11f, 1f, TopBarHeight - 28f), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
             string roomTitle = (roomLoader != null && roomLoader.Data != null && !string.IsNullOrEmpty(roomLoader.Data.title))
@@ -938,7 +936,7 @@ public class MuseumAppUI : MonoBehaviour
                 float availW = leftMaxX - chipX;
                 if (Cursor.lockState == CursorLockMode.Locked && availW > 320f)
                     chipTxt += "   //   ESC — КУРСОР · F10 — ПРОФИЛЬ";
-                GUI.Label(new Rect(chipX, 0f, availW, TopBarHeight), chipTxt, roomChipStyle);
+                GUI.Label(new Rect(chipX, 0f, availW, TopBarHeight - 6f), chipTxt, roomChipStyle);
             }
         }
     }
@@ -980,16 +978,17 @@ public class MuseumAppUI : MonoBehaviour
             GUILayout.Space(2f);
 
             int shown = Mathf.Min(saved.Count, 5);
+            float dropBtnW = Mathf.Max(140f, dropdownRect.width - 28f - 34f);
             for (int i = 0; i < shown; i++)
             {
                 AccountManager.SavedProfile p = saved[i];
                 bool isCurrent = string.Equals(u.email, p.email, StringComparison.OrdinalIgnoreCase);
                 string badge = string.Equals(p.status, "admin", StringComparison.OrdinalIgnoreCase) ? "ADM" : "MOD";
-                string label = (isCurrent ? "✓ " : "▸ ") + Truncate(p.name, 14) + $" [{badge}]";
+                string label = Truncate((isCurrent ? "✓ " : "▸ ") + p.name + $" [{badge}]", 28);
 
                 GUILayout.BeginHorizontal();
                 GUIStyle st = isCurrent ? MuseumUITheme.ButtonFilterActive : dropdownItemStyle;
-                if (GUILayout.Button(label, st, GUILayout.Height(34f), GUILayout.ExpandWidth(true)))
+                if (GUILayout.Button(label, st, GUILayout.Width(dropBtnW), GUILayout.Height(34f)))
                 {
                     AccountManager.SavedProfile captured = p;
                     Defer(() => _ = SwitchProfileAsync(captured));
@@ -1051,22 +1050,23 @@ public class MuseumAppUI : MonoBehaviour
 
         MuseumUITheme.DrawWoodPanel(modalRect, 0.99f, false);
 
-        // Тёмная редакционная шапка модального окна с красной полоской NASA слева
-        float hdrH = 46f;
+        // Тёмный кассетный блок заголовка + вент-решётка + 4-цветная полоса кассеты снизу
+        float hdrH = 44f;
         Rect hdrBar = new Rect(modalRect.x + 2f, modalRect.y + 2f, modalRect.width - 4f, hdrH);
-        GUI.color = MuseumUITheme.InkBlack;
+        GUI.color = MuseumUITheme.CasingDark;
         GUI.DrawTexture(hdrBar, Texture2D.whiteTexture);
-        GUI.color = MuseumUITheme.NasaRed;
-        GUI.DrawTexture(new Rect(hdrBar.x, hdrBar.y, 6f, hdrBar.height), Texture2D.whiteTexture);
         GUI.color = Color.white;
 
-        GUI.Label(new Rect(hdrBar.x + 18f, hdrBar.y, hdrBar.width - 66f, hdrBar.height), title, darkTitleStyle);
+        GUI.Label(new Rect(hdrBar.x + 16f, hdrBar.y, hdrBar.width - 116f, hdrBar.height), title, darkTitleStyle);
+        MuseumUITheme.DrawHardwareVents(new Rect(modalRect.xMax - 96f, modalRect.y + 13f, 44f, 20f), 5, true);
 
-        Rect closeBtn = new Rect(modalRect.xMax - 40f, modalRect.y + 9f, 30f, 30f);
+        Rect closeBtn = new Rect(modalRect.xMax - 40f, modalRect.y + 8f, 30f, 30f);
         if (GUI.Button(closeBtn, "✕", MuseumUITheme.ButtonDanger))
             Defer(() => CloseModal(!Session.IsManager));
 
-        return new Rect(modalRect.x + 22f, modalRect.y + hdrH + 14f, modalRect.width - 44f, modalRect.height - hdrH - 28f);
+        MuseumUITheme.DrawCassetteRibbon(new Rect(hdrBar.x, hdrBar.yMax, hdrBar.width, 7f), 1f);
+
+        return new Rect(modalRect.x + 22f, modalRect.y + hdrH + 20f, modalRect.width - 44f, modalRect.height - hdrH - 34f);
     }
 
     // --- 0. Компактное меню паузы для гостя (по Esc) ---
@@ -1118,31 +1118,37 @@ public class MuseumAppUI : MonoBehaviour
             GUILayout.Label("БЫСТРЫЙ ВХОД (СОХРАНЁННЫЕ ПРОФИЛИ)", MuseumUITheme.HeaderBrass);
             GUILayout.Space(4f);
             int shown = Mathf.Min(saved.Count, 3);
+            float btnW = Mathf.Max(180f, inner.width - 36f);
             for (int i = 0; i < shown; i++)
             {
                 AccountManager.SavedProfile p = saved[i];
-                string roleTag = string.Equals(p.status, "admin", StringComparison.OrdinalIgnoreCase) ? "АДМИН" : "МОДЕР";
+                string roleTag = string.Equals(p.status, "admin", StringComparison.OrdinalIgnoreCase) ? "ADM" : "MOD";
+                string shortText = Truncate($"▸ {p.name} [{roleTag}] · {p.email}", 42);
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button($"▸  {p.name}  [{roleTag}]  —  {p.email}", dropdownItemStyle, GUILayout.Height(34f), GUILayout.ExpandWidth(true)))
+                if (GUILayout.Button(shortText, dropdownItemStyle, GUILayout.Width(btnW), GUILayout.Height(34f)))
                 {
                     AccountManager.SavedProfile captured = p;
                     Defer(() => _ = SwitchProfileAsync(captured));
                 }
-                if (GUILayout.Button("×", MuseumUITheme.ButtonSmall, GUILayout.Width(28f), GUILayout.Height(34f)))
+                if (GUILayout.Button("×", MuseumUITheme.ButtonSmall, GUILayout.Width(30f), GUILayout.Height(34f)))
                 {
                     string rem = p.email;
                     Defer(() => AccountManager.RemoveProfile(rem));
                 }
                 GUILayout.EndHorizontal();
-                GUILayout.Space(2f);
+                GUILayout.Space(3f);
             }
-            GUILayout.Space(10f);
+            GUILayout.Space(8f);
         }
 
+        GUI.color = Color.white;
+        GUI.contentColor = Color.white;
         GUILayout.Label("ЭЛЕКТРОННАЯ ПОЧТА", MuseumUITheme.HeaderBrass);
         loginEmail = GUILayout.TextField(loginEmail, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
         GUILayout.Space(8f);
 
+        GUI.color = Color.white;
+        GUI.contentColor = Color.white;
         GUILayout.Label("ПАРОЛЬ", MuseumUITheme.HeaderBrass);
         GUILayout.BeginHorizontal();
         loginPass = loginShowPass
