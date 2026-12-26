@@ -30,6 +30,26 @@ interface UserBan {
 type MessageType = 'permission'| 'status'| 'other'| 'update_status';
 const EMAIL_RE = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
 export async function PersonalRoutes(fastify: FastifyInstance) {
+    fastify.post<{Body: GetPermissionsBody}>('/verifySession', async (request, reply) => {
+        const { token } = request.body ?? {};
+        if (!token || typeof token !== 'string') {
+            return reply.code(400).send({
+                ok: false,
+                res: multi_window.errorDataFormat,
+            });
+        }
+        const result = await MultiAccScreen.VerifySession({ token });
+        if (!result.ok) {
+            return reply.code(200).send({
+                ok: false,
+                res: result.res,
+            });
+        }
+        return reply.code(200).send({
+            ok: true,
+            res: result.res,
+        });
+    })
     fastify.post<{Body: GetPermissionsBody}>('/getPermissions', async (request, reply) => {
         const { token } = request.body ?? {};
         if (!token) {
