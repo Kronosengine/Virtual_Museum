@@ -50,6 +50,9 @@ public partial class RoomEditor
     private string confirmDeleteId;             // комната, у которой нажали «Удалить» один раз
     private string menuMessage = "";
     private string heightText = "16.0";         // желаемая высота комнаты в метрах (под персонажа ростом ~5 м)
+    private bool uploadingRoom;
+    private bool uploadingModel;
+    private string uploadModelFolder = "Awards";
 
     private float menuInnerWidth = 500f;
     private GUIStyle tileTitleStyle, tileBigStyle, headerStyle, filterStyle;
@@ -412,15 +415,119 @@ public partial class RoomEditor
         reloading = true;
         grabbing = false;
         bool ok = await loader.LoadRoom(id);
+        if (ok) RoomNavigation.ResetToRoom(loader.CurrentRoomId);
         reloading = false;
         ShowToast(ok ? "Вы в комнате: " + (loader.Data != null ? loader.Data.title : id) : "Не удалось открыть комнату " + id);
+    }
+
+    async void UploadRoomFileAsync(bool isBlend)
+    {
+        if (uploadingRoom) return;
+        if (!Session.CanCreateRooms())
+        {
+            menuMessage = "Загрузка комнат доступна администратору или модератору с ключом CREATE_ROOMS.";
+            return;
+        }
+
+        string filter = isBlend
+            ? "Сцена Blender (*.blend)\0*.blend\0Все файлы (*.*)\0*.*\0"
+            : "3D-модель GLB (*.glb)\0*.glb\0Все файлы (*.*)\0*.*\0";
+        string path = MediaStore.PickFileDialog(isBlend ? "Выберите .blend-сцену комнаты (со светом)" : "Выберите .glb-модель комнаты", filter, isBlend ? "blend" : "glb");
+        if (string.IsNullOrEmpty(path)) return;
+
+        uploadingRoom = true;
+        menuMessage = isBlend
+            ? "Отправляю .blend на сервер (Blender конвертирует в .glb и извлекает свет)..."
+            : "Отправляю .glb-комнату на сервер...";
+
+        try
+        {
+            MediaStore.UploadResult res = isBlend
+                ? await MediaStore.UploadBlendRoomAsync(path)
+                : await MediaStore.UploadModelFileAsync(path, "Rooms");
+
+            if (this == null) return;
+            if (res == null || !res.ok || string.IsNullOrEmpty(res.modelPath))
+            {
+                menuMessage = res != null && !string.IsNullOrEmpty(res.res) ? res.res : "Ошибка загрузки комнаты на сервер.";
+                return;
+            }
+
+            if (isBlend)
+                await RoomLighting.SyncPresetsFromServerAsync();
+            await ModelStore.ReloadManifest();
+            if (this == null) return;
+
+            RefreshCatalog();
+            string cleanName = Path.GetFileNameWithoutExtension(res.modelPath);
+            newRoomModel = new Entry { title = FriendlyModelTitle(cleanName), model = res.modelPath, color = new Color(0.45f, 0.6f, 0.9f) };
+            newRoomTitle = FriendlyModelTitle(cleanName);
+            string autoId = Regex.Replace(cleanName.ToLowerInvariant(), "[^a-z0-9_]+", "_").Trim('_');
+            if (string.IsNullOrEmpty(autoId)) autoId = "room_" + (roomList.Count + 1);
+            newRoomId = EnsureUniqueRoomId(autoId);
+
+            menuMessage = isBlend
+                ? $"Готово! Сконвертировано: {res.lightsCount} ламп, {res.emissivesCount} эмиссий{(res.hasSun ? ", + SUN" : "")}. Задайте название и нажмите «Создать»."
+                : "Модель комнаты загружена на сервер! Задайте название и нажмите «Создать».";
+        }
+        finally
+        {
+            uploadingRoom = false;
+        }
+    }
+
+    async void UploadExhibitModelAsync()
+    {
+        if (uploadingModel) return;
+        string path = MediaStore.PickFileDialog("Выберите 3D-экспонат (.glb)", "3D-модель GLB (*.glb)\0*.glb\0Все файлы (*.*)\0*.*\0", "glb");
+        if (string.IsNullOrEmpty(path)) return;
+
+        uploadingModel = true;
+        menuMessage = $"Загружаю 3D-экспонат в Models/{uploadModelFolder}...";
+        try
+        {
+            MediaStore.UploadResult res = await MediaStore.UploadModelFileAsync(path, uploadModelFolder);
+            if (this == null) return;
+            if (res == null || !res.ok)
+            {
+                menuMessage = res != null && !string.IsNullOrEmpty(res.res) ? res.res : "Ошибка загрузки .glb";
+                return;
+            }
+            await ModelStore.ReloadManifest();
+            if (this == null) return;
+            RefreshCatalog();
+            BuildPreviews();
+            menuMessage = "Модель загружена на сервер и появилась в каталоге!";
+        }
+        finally
+        {
+            uploadingModel = false;
+        }
+    }
+
+    string EnsureUniqueRoomId(string baseId)
+    {
+        string candidate = baseId.Length > 34 ? baseId.Substring(0, 34) : baseId;
+        bool exists = false;
+        foreach (RoomInfo r in roomList)
+            if (string.Equals(r.id, candidate, StringComparison.OrdinalIgnoreCase)) { exists = true; break; }
+        if (!exists) return candidate;
+        for (int i = 2; i < 999; i++)
+        {
+            string next = candidate + "_" + i;
+            bool clash = false;
+            foreach (RoomInfo r in roomList)
+                if (string.Equals(r.id, next, StringComparison.OrdinalIgnoreCase)) { clash = true; break; }
+            if (!clash) return next;
+        }
+        return candidate + "_" + UnityEngine.Random.Range(1000, 9999);
     }
 
     async void CreateRoom()
     {
         if (!Session.CanCreateRooms())
         {
-            menuMessage = "Создание новых комнат доступно администратору.";
+            menuMessage = "Создание новых комнат доступно администратору или модератору с ключом CREATE_ROOMS.";
             return;
         }
 
@@ -434,7 +541,7 @@ public partial class RoomEditor
             if (r.id == id) { menuMessage = "Комната с таким ID уже есть."; return; }
 
         RoomData d = BuildRoomData(id, title, newRoomModel.model);
-        ContentStore.SaveRoom(id, JsonUtility.ToJson(d, true));
+        await ContentStore.SaveRoom(id, JsonUtility.ToJson(d, true));
 
         CloseMenu();
         reloading = true;
@@ -444,16 +551,10 @@ public partial class RoomEditor
 
         if (ok)
         {
-            // Подгоняем масштаб комнаты, ставим выход точно в дверь и спавн перед дверью лицом в зал
-            bool needsReload = loader.AutoConfigureNewRoom();
-            loader.SaveRoom();
-            if (needsReload)
-            {
-                await loader.LoadRoom(id);
-                if (this == null) return;
-            }
+            RoomNavigation.ResetToRoom(id);
             dirty = false;
-            ShowToast("Комната создана: " + title + ". Выход установлен в дверь.");
+            // Запускаем удобный режим «Свободный полёт / Призрак» для выбора спавна и масштаба (даже в замках и сценах с пейзажем!)
+            StartFreeFlySetup($"Комната «{title}» открыта! Пролетите внутрь, подгоните масштаб ([ / ]) и нажмите Enter для точки появления.");
         }
         else
         {
@@ -462,44 +563,56 @@ public partial class RoomEditor
         reloading = false;
     }
 
-    // Создаёт чистые настройки новой комнаты с масштабом под персонажа и стартовым порталом выхода у двери
-    // (точные координаты двери и масштаб дополнительно калибруются в AutoConfigureNewRoom сразу после загрузки .glb).
+    // Создаёт чистые настройки новой комнаты с MeshCollider по умолчанию (для замков/арок/проёмов)
+    // и флагом needsSpawnSetup для режима «Свободный полёт» при первом входе.
     RoomData BuildRoomData(string id, string title, string modelPath)
     {
         RoomData d = new RoomData();
         d.id = id;
         d.title = title;
         d.roomModel = modelPath;
-        d.roomModelScale = new float[] { 3f, 3f, 3f };
-        d.colliders = "box";
-        d.spawn = new float[] { 0f, 3f, 14f };
-        d.spawnYaw = 180f;
+        d.roomModelScale = new float[] { 1f, 1f, 1f };
+        d.colliders = "mesh";
+        d.spawn = new float[] { 0f, 3f, 0f };
+        d.spawnYaw = 0f;
         d.modelLightScale = 0.02f;
         d.modelLightRange = 18f;
-        d.ambientColor = "#4A4A52";
-
-        ObjectData exit = new ObjectData();
-        exit.id = "exit";
-        exit.type = "portal";
-        exit.shape = "none";
-        exit.label = "Главный холл";
-        exit.target = loader.startRoomId;
-        exit.color = "#3AA56B";
-        exit.pos = new float[] { 0f, 4.7f, 20.8f };
-        exit.scale = new float[] { 9f, 9.5f, 1.5f };
-        d.objects = new ObjectData[] { exit };
+        d.lightBrightness = 1f;
+        d.lightWarmth = 0f;
+        d.outdoorSun = false;
+        d.needsSpawnSetup = true;
+        d.objects = new ObjectData[0];
         return d;
     }
 
     void BindRoomToSelected(RoomInfo r)
     {
         if (!RequireRoomAccess()) return;
-        if (selected == null || selected.data == null || selected.data.type != "portal") return;
+        if (selected == null || selected.data == null) return;
+        if (!string.IsNullOrEmpty(selected.data.GetSpecialType()))
+        {
+            menuMessage = "Спецобъект (например бильярд) нельзя назначить обычным порталом.";
+            return;
+        }
+        if (!RoomNavigation.CanLinkTeleportTo(loader.CurrentRoomId, r.id, loader.Data, out string err, out string warn))
+        {
+            menuMessage = err;
+            ShowToast(err);
+            return;
+        }
+
+        selected.data.EnsureInteractionDefaults();
+        selected.data.eEnabled = true;
+        selected.data.eMode = "room";
         selected.data.target = r.id;
-        selected.data.label = r.title;
+        selected.data.interactionConfigured = true;
+        if (string.IsNullOrWhiteSpace(selected.data.label) || selected.data.label == "Новая картина")
+            selected.data.label = r.title;
         MarkDirty();
         CloseMenu();
-        ShowToast("Картина теперь ведёт в: " + r.title + ". Не забудьте сохранить (Ctrl+S).");
+        ShowToast(string.IsNullOrEmpty(warn)
+            ? $"Объект теперь ведёт в: {r.title} (E). Не забудьте сохранить (Ctrl+S)."
+            : $"Назначено: {r.title}. {warn}");
     }
 
     async void DeleteRoomNow(string id)
@@ -659,6 +772,29 @@ public partial class RoomEditor
             GUILayout.Space(6f);
         }
 
+        if (selected != null && canEdit)
+        {
+            if (GUILayout.Button("⚙ Настроить выбранный объект: " + Describe(selected) + "  (I)", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(34f)))
+                Defer(OpenInspector);
+            GUILayout.Space(6f);
+        }
+
+        // Загрузка своего 3D-экспоната (.glb) на сервер
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("Загрузить .glb в:", smallStyle, GUILayout.Width(118f));
+        if (GUILayout.Button("Награды", uploadModelFolder == "Awards" ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
+            uploadModelFolder = "Awards";
+        if (GUILayout.Button("Мебель", uploadModelFolder == "Furniture" ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
+            uploadModelFolder = "Furniture";
+        if (GUILayout.Button("Свои", uploadModelFolder == "load_models" ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
+            uploadModelFolder = "load_models";
+        GUI.enabled = !uploadingModel;
+        if (GUILayout.Button(uploadingModel ? "Загрузка..." : "+ Выбрать .glb", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(124f), GUILayout.Height(26f)))
+            Defer(UploadExhibitModelAsync);
+        GUI.enabled = true;
+        GUILayout.EndHorizontal();
+        GUILayout.Space(6f);
+
         GUILayout.BeginHorizontal();
         FilterButton("Все", ItemFilter.All);
         FilterButton("Столы", ItemFilter.Furniture3D);
@@ -772,14 +908,25 @@ public partial class RoomEditor
 
         // --- создание комнаты ---
         GUILayout.Space(14f);
-        GUILayout.Label("НОВАЯ КОМНАТА", headerStyle);
+        GUILayout.Label("НОВАЯ КОМНАТА (ЗАГРУЗКА .BLEND / .GLB С ПК)", headerStyle);
         if (!Session.CanCreateRooms())
         {
-            GUILayout.Label("Создание новых комнат доступно администратору.", smallStyle);
+            GUILayout.Label("Создание новых комнат доступно администратору или модератору с ключом CREATE_ROOMS.", smallStyle);
         }
         else if (newRoomModel == null)
         {
-            GUILayout.Label("Выберите модель комнаты (файлы .glb из папок Models и Models/Rooms):", smallStyle);
+            GUILayout.BeginHorizontal();
+            GUI.enabled = !uploadingRoom;
+            if (GUILayout.Button(uploadingRoom ? "Конвертация..." : "+ Загрузить .blend (со светом)", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(36f)))
+                Defer(() => UploadRoomFileAsync(true));
+            GUILayout.Space(6f);
+            if (GUILayout.Button("+ Загрузить .glb комнату", buttonStyle, GUILayout.Height(36f)))
+                Defer(() => UploadRoomFileAsync(false));
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
+            GUILayout.Space(6f);
+
+            GUILayout.Label("Или выберите уже загруженную 3D-комнату с сервера:", smallStyle);
             if (roomModelEntries.Count == 0)
                 GUILayout.Label("Моделей нет. Положите .glb в models/Rooms на сервере.", smallStyle);
 
@@ -822,23 +969,24 @@ public partial class RoomEditor
         GUILayout.Label("ВСЕ КОМНАТЫ", headerStyle);
 
         bool canEditCurrent = CanEditCurrentRoom();
-        bool portalSelected = canEditCurrent && selected != null && selected.data != null && selected.data.type == "portal";
-        GUILayout.Label(portalSelected
-            ? "Выбрана картина-портал: кнопка «Привязать» направит её в нужную комнату."
-            : "Чтобы привязать комнату к картине, закройте каталог (Tab), выберите картину (ЛКМ) и откройте каталог снова.", smallStyle);
+        bool objCanLink = canEditCurrent && selected != null && selected.data != null && string.IsNullOrEmpty(selected.data.GetSpecialType());
+        GUILayout.Label(objCanLink
+            ? "Выбран объект: кнопка «Привязать» назначит на него телепорт [E] в выбранную комнату (или нажмите I для полной настройки E/F/C)."
+            : "Выберите любой объект (ЛКМ) и нажмите «Привязать» или клавишу I, чтобы назначить на него телепорт [E].", smallStyle);
 
         foreach (RoomInfo r in roomList)
         {
             RoomInfo room = r;
             bool here = room.id == loader.CurrentRoomId;
             bool isStart = string.Equals(room.id, ContentStore.StartRoomId, StringComparison.OrdinalIgnoreCase);
+            bool hasExit = isStart || RoomNavigation.RoomHasExitBack(room.id, loader.Data);
             bool hasAccess = Session.CanEditRoom(room.id, room.title);
             string accessBadge = Session.IsAdmin ? "  [Админ]" : (hasAccess ? "  [Ключ]" : "  [Нет ключа]");
-            string startBadge = isStart ? "  ★ СТАРТОВАЯ" : "";
+            string startBadge = isStart ? "  ★ СТАРТОВАЯ" : (hasExit ? "  [✓ Выход]" : "  [⚠ Нет выхода]");
 
             GUILayout.Space(6f);
             Color prevC = GUI.contentColor;
-            GUI.contentColor = isStart ? MuseumUITheme.NasaRed : (hasAccess ? MuseumUITheme.InkBlack : MuseumUITheme.InkMuted);
+            GUI.contentColor = isStart ? MuseumUITheme.NasaRed : (!hasExit ? MuseumUITheme.AccentWarn : (hasAccess ? MuseumUITheme.InkBlack : MuseumUITheme.InkMuted));
             GUILayout.Label(room.title + "  [" + room.id + "]" + startBadge + accessBadge + (here ? "  — вы здесь" : ""), labelStyle);
             GUI.contentColor = prevC;
 
@@ -846,7 +994,7 @@ public partial class RoomEditor
 
             GUI.enabled = !here;
             if (GUILayout.Button("Перейти", buttonStyle, GUILayout.Height(32f))) Defer(() => GoToRoom(room.id));
-            GUI.enabled = portalSelected;
+            GUI.enabled = objCanLink && !here;
             if (GUILayout.Button("Привязать", buttonStyle, GUILayout.Height(32f))) Defer(() => BindRoomToSelected(room));
 
             if (Session.IsAdmin)
@@ -925,12 +1073,65 @@ public partial class RoomEditor
         }
 
         GUI.enabled = canEdit;
-        if (GUILayout.Button("Вход в комнату — где я стою сейчас", buttonStyle, GUILayout.Height(34f))) Defer(SetSpawnHere);
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Вход здесь", buttonStyle, GUILayout.Height(34f))) Defer(SetSpawnHere);
+        GUILayout.Space(6f);
+        if (GUILayout.Button("✈ Свободный полёт (спавн)", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(34f)))
+            Defer(() => StartFreeFlySetup());
+        GUILayout.EndHorizontal();
+
+        // Статус выхода комнаты (E -> Вернуться назад)
+        if (!isStart && loader.Data != null)
+        {
+            bool curHasExit = RoomNavigation.HasExitBack(loader.Data);
+            Color prevEx = GUI.contentColor;
+            GUI.contentColor = curHasExit ? MuseumUITheme.AccentOk : MuseumUITheme.AccentWarn;
+            GUILayout.Label(curHasExit
+                ? "✓ В комнате настроен выход (E → Вернуться назад) — можно ставить телепорты сюда."
+                : "⚠ В комнате нет выхода! Выберите любой объект -> нажмите I -> включите E «Вернуться назад».", smallStyle);
+            GUI.contentColor = prevEx;
+        }
+
+        // Переключатель коллайдеров Mesh / Box и индивидуальные настройки света комнаты
+        if (loader.Data != null)
+        {
+            GUILayout.Space(6f);
+            bool isMesh = !string.Equals(loader.Data.colliders, "box", StringComparison.OrdinalIgnoreCase);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Коллайдеры:", smallStyle, GUILayout.Width(94f));
+            if (GUILayout.Button("Mesh (точные, для замков)", isMesh ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(28f)))
+                if (!isMesh) Defer(() => { loader.Data.colliders = "mesh"; Save(); CloseMenu(); Reload(); });
+            if (GUILayout.Button("Box (лёгкие)", !isMesh ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Width(104f), GUILayout.Height(28f)))
+                if (isMesh) Defer(() => { loader.Data.colliders = "box"; Save(); CloseMenu(); Reload(); });
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4f);
+            if (loader.Data.lightBrightness <= 0.05f) loader.Data.lightBrightness = 1f;
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Яркость: {loader.Data.lightBrightness:0.00}", smallStyle, GUILayout.Width(104f));
+            float nb = GUILayout.HorizontalSlider(loader.Data.lightBrightness, 0.4f, 2.0f);
+            if (Mathf.Abs(nb - loader.Data.lightBrightness) > 0.01f) { loader.Data.lightBrightness = nb; MarkDirty(); }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Теплота: {loader.Data.lightWarmth:+0.0;-0.0;0.0}", smallStyle, GUILayout.Width(104f));
+            float nw = GUILayout.HorizontalSlider(loader.Data.lightWarmth, -1f, 1f);
+            if (Mathf.Abs(nw - loader.Data.lightWarmth) > 0.02f) { loader.Data.lightWarmth = nw; MarkDirty(); }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button(loader.Data.outdoorSun ? "Уличное солнце: ВКЛ" : "Уличное солнце: ВЫКЛ", loader.Data.outdoorSun ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(28f)))
+                Defer(() => { loader.Data.outdoorSun = !loader.Data.outdoorSun; MarkDirty(); });
+            GUILayout.Space(6f);
+            if (GUILayout.Button("Применить свет", buttonStyle, GUILayout.Width(134f), GUILayout.Height(28f)))
+                Defer(() => { Save(); CloseMenu(); Reload(); });
+            GUILayout.EndHorizontal();
+        }
         GUI.enabled = true;
 
         if (Session.IsAdmin)
         {
-            GUILayout.Space(4f);
+            GUILayout.Space(6f);
             GUI.enabled = !isStart;
             if (GUILayout.Button(isStart ? "★ Эта комната уже назначена стартовой" : "★ Сделать эту комнату стартовой (Главным холлом)", isStart ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.PrimaryCtaButton, GUILayout.Height(34f)))
                 Defer(() => SetStartRoomNow(loader.CurrentRoomId, title));

@@ -309,7 +309,7 @@ public class ServerLoadingUI : MonoBehaviour
             GUI.color = new Color(1f, 1f, 1f, coverAlpha);
             GUI.Label(new Rect(hdr.x + 16f, hdr.y, hdr.width - 100f, hdr.height), "DECK T-90  //  MUSEUM TAPE SYSTEM", tagStyle);
             MuseumUITheme.DrawHardwareVents(new Rect(hdr.xMax - 68f, hdr.y + 9f, 52f, 20f), 6, true);
-            MuseumUITheme.DrawCassetteRibbon(new Rect(hdr.x, hdr.yMax, hdr.width, 8f), coverAlpha);
+            MuseumUITheme.DrawCassetteRibbon(new Rect(hdr.x, hdr.yMax, hdr.width, 3.5f), coverAlpha);
 
             // Заголовок и две вращающиеся бобины кассеты справа
             GUI.color = new Color(1f, 1f, 1f, coverAlpha);
@@ -364,7 +364,7 @@ public class ServerLoadingUI : MonoBehaviour
             Rect pill = new Rect(w - pillW - 18f, h - pillH - 18f, pillW, pillH);
 
             MuseumUITheme.DrawWoodPanel(pill, 0.97f, false);
-            MuseumUITheme.DrawCassetteRibbon(new Rect(pill.x + 2f, pill.y + 2f, 8f, pill.height - 4f), 1f);
+            MuseumUITheme.DrawCassetteRibbon(new Rect(pill.x + 1.5f, pill.y + 1.5f, 4f, pill.height - 3f), 1f);
             DrawCassetteReel(new Rect(pill.x + 15f, pill.y + 8f, 26f, 26f), 1f, 260f);
             GUI.Label(new Rect(pill.x + 48f, pill.y + 4f, pill.width - 56f, pill.height - 8f), display, miniStyle);
         }

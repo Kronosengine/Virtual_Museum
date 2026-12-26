@@ -1,40 +1,42 @@
 using System.Collections.Generic;
-using System.IO;
 using System.Threading.Tasks;
 using UnityEngine;
 
-// Взаимодействие игрока с объектами: смотришь на картину/кафедру/награду и жмёшь E.
-// - portal (с target): затемнение, загрузка другой комнаты, появление
-// - info / interactive: открывается панель с текстом (label и info или infoFile из JSON).
-//   Пока панель открыта, игрок стоит на месте; текст листается колесом мыши (или стрелками вверх/вниз),
-//   закрывается по E или Esc.
-// Весь интерфейс рисуется кодом (OnGUI), настраивать Canvas не нужно.
+// Универсальное взаимодействие посетителя с объектами:
+// - Кнопка E: Телепорт (переход в конкретную комнату или возврат назад по стеку маршрута) / взять-поставить бильярдный кий
+// - Кнопка F: Контент (текстовое описание / картинка / видеоролик с сервера)
+// - Кнопка C: 3D-осмотр предмета в студийном окне (вращение 360° + зум)
+// В подсказке при наведении показываются ТОЛЬКО включённые у данного объекта кнопки.
 // Повесить на объект Player.
 public class Interactor : MonoBehaviour
 {
     [Header("Настройки")]
-    [Tooltip("Максимальное расстояние ПО ПОЛУ от игрока до объекта. Высоту не учитываем, чтобы можно было взаимодействовать с картинами под потолком.")]
+    [Tooltip("Максимальное расстояние ПО ПОЛУ от игрока до объекта.")]
     public float reach = 6f;
-    public float fadeTime = 0.35f;   // длительность затемнения при переходе
+    public float fadeTime = 0.32f;
 
-    private const float MaxRayLength = 40f;   // как далеко вообще смотрит луч
+    private const float MaxRayLength = 40f;
 
     private Transform cam;
     private RoomLoader loader;
     private FirstPersonController movement;
     private RoomObject looked;       // объект, на который смотрим
-    private RoomObject opened;       // объект, чью панель сейчас читаем
+    private RoomObject opened;       // объект, чью текстовую панель сейчас читаем
     public static bool IsReadingPanelOpen { get; private set; }
     public static int LastClosedAtFrame { get; private set; } = -1;
-    private bool busy;               // идёт переход между комнатами
+
+    public static bool IsAnyOverlayOpen => IsReadingPanelOpen || ExhibitViewer3D.IsOpen || MediaViewerUI.IsOpen;
+    public static int AnyLastClosedAtFrame => Mathf.Max(LastClosedAtFrame, Mathf.Max(ExhibitViewer3D.LastClosedAtFrame, MediaViewerUI.LastClosedAtFrame));
+
+    private bool busy;
     private string toast;
     private float toastUntil;
 
     private string openedText = "";
-    private float scroll;            // на сколько пикселей прокручен текст
-    private float maxScroll;         // максимум прокрутки (считается в OnGUI)
-    private int enableMovementAtFrame;   // кадр, на котором вернуть управление (0 = не нужно)
-    private bool relockCursorAfterClose; // true = закрыли по E (продолжаем ходить), false = закрыли по Esc (отпускаем курсор)
+    private float scroll;
+    private float maxScroll;
+    private int enableMovementAtFrame;
+    private bool relockCursorAfterClose;
     private readonly Dictionary<string, string> textCache = new Dictionary<string, string>();
 
     private GUIStyle promptStyle, titleStyle, textStyle, toastStyle, hintStyle;
@@ -49,24 +51,18 @@ public class Interactor : MonoBehaviour
 
     void Update()
     {
-        // Управление возвращаем не в тот же кадр, когда закрыли панель
         if (enableMovementAtFrame != 0 && Time.frameCount >= enableMovementAtFrame)
         {
             enableMovementAtFrame = 0;
-            if (relockCursorAfterClose)
+            if (relockCursorAfterClose && !MuseumAppUI.BlocksGameplayInput && !IsAnyOverlayOpen)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
             }
-            else
-            {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-            }
             if (movement != null) movement.enabled = true;
         }
 
-        // Режим чтения: игрок заморожен, панель не закрывается, если отвести взгляд
+        // Режим чтения текстовой панели (кнопка F или Esc закрывает)
         if (opened != null)
         {
             float keys = (Input.GetKey(KeyCode.DownArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.UpArrow) ? 1f : 0f);
@@ -74,17 +70,18 @@ public class Interactor : MonoBehaviour
             scroll += keys * 500f * Time.unscaledDeltaTime;
             scroll = Mathf.Clamp(scroll, 0f, maxScroll);
 
-            if (Input.GetKeyDown(KeyCode.E)) CloseInfo(true);
-            else if (Input.GetKeyDown(KeyCode.Escape)) CloseInfo(false);
+            if (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.Escape))
+                CloseInfo(true);
             return;
         }
 
         looked = null;
 
-        if (busy || ServerLoadingUI.IsFullCoverActive || RoomEditor.Active || Cursor.lockState != CursorLockMode.Locked) return;
+        if (busy || ServerLoadingUI.IsFullCoverActive || RoomEditor.Active
+            || MuseumAppUI.BlocksGameplayInput || ExhibitViewer3D.IsOpen || MediaViewerUI.IsOpen
+            || Cursor.lockState != CursorLockMode.Locked)
+            return;
 
-        // Луч из центра экрана. Берём первый объект на пути (стена или мебель перекроет картину).
-        // Объект доступен, если он в пределах reach по горизонтали от игрока.
         if (Physics.Raycast(cam.position, cam.forward, out RaycastHit hit, MaxRayLength, ~0, QueryTriggerInteraction.Ignore))
         {
             Vector3 flat = hit.point - transform.position;
@@ -93,30 +90,75 @@ public class Interactor : MonoBehaviour
             if (flat.magnitude <= reach)
             {
                 RoomObject ro = hit.collider.GetComponentInParent<RoomObject>();
-                if (ro != null && (IsUsable(ro.data) || ro.GetComponentInChildren<BilliardCueRack>() != null))
+                if (ro != null && ro.data != null && (IsUsable(ro.data) || ro.GetComponentInChildren<BilliardCueRack>() != null))
                     looked = ro;
             }
         }
 
-        if (Input.GetKeyDown(KeyCode.E) && looked != null)
+        if (looked == null) return;
+
+        // 1. Спецобъект: стойка бильярдных киев
+        BilliardCueRack rack = looked.GetComponentInChildren<BilliardCueRack>();
+        if (rack != null && BilliardPlayerController.Instance != null)
         {
-            BilliardCueRack rack = looked.GetComponentInChildren<BilliardCueRack>();
-            if (rack != null && BilliardPlayerController.Instance != null)
-            {
+            if (Input.GetKeyDown(KeyCode.E))
                 BilliardPlayerController.Instance.ToggleCue(rack);
+            return;
+        }
+
+        ObjectData d = looked.data;
+        if (!string.IsNullOrEmpty(d.GetSpecialType()))
+            return;
+
+        d.EnsureInteractionDefaults();
+
+        // 2. Кнопка E — Телепорт (вперёд в комнату или вернуться назад по стеку)
+        if (d.eEnabled && Input.GetKeyDown(KeyCode.E))
+        {
+            if (string.Equals(d.eMode, "back", System.StringComparison.OrdinalIgnoreCase))
+                UsePortalBack();
+            else if (!string.IsNullOrEmpty(d.target))
+                UsePortalForward(d.target);
+            return;
+        }
+
+        // 3. Кнопка F — Контент (текст / картинка / видео)
+        if (d.fEnabled && Input.GetKeyDown(KeyCode.F))
+        {
+            string ft = (d.fType ?? "text").ToLowerInvariant();
+            string title = !string.IsNullOrEmpty(d.label) ? d.label : d.id;
+            if (ft == "video" && !string.IsNullOrEmpty(d.fMediaPath))
+            {
+                MediaViewerUI.OpenVideo(d.fMediaPath, title, d.author);
             }
-            else if (looked.data.type == "portal") UsePortal(looked.data.target);
-            else OpenInfo(looked);
+            else if (ft == "image" && !string.IsNullOrEmpty(d.fMediaPath))
+            {
+                MediaViewerUI.OpenImage(d.fMediaPath, title, d.author, d.info);
+            }
+            else
+            {
+                OpenInfo(looked);
+            }
+            return;
+        }
+
+        // 4. Кнопка C — 3D-осмотр предмета в студийном окне
+        if (d.cEnabled && Input.GetKeyDown(KeyCode.C))
+        {
+            ExhibitViewer3D.Open(looked, GetInfoText(d));
         }
     }
 
     static bool IsUsable(ObjectData d)
     {
-        if (d.type == "portal") return !string.IsNullOrEmpty(d.target);
-        return d.type == "interactive" || d.type == "info";
+        if (d == null) return false;
+        if (!string.IsNullOrEmpty(d.GetSpecialType())) return false;
+        d.EnsureInteractionDefaults();
+        bool hasE = d.eEnabled && (string.Equals(d.eMode, "back", System.StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(d.target));
+        return hasE || d.fEnabled || d.cEnabled;
     }
 
-    // ---------- панель с текстом ----------
+    // ---------- текстовая панель (F) ----------
 
     void OpenInfo(RoomObject ro)
     {
@@ -126,7 +168,7 @@ public class Interactor : MonoBehaviour
         scroll = 0f;
         maxScroll = 0f;
         enableMovementAtFrame = 0;
-        if (movement != null) movement.enabled = false;   // пока читаем, не ходим и не вертим камерой
+        if (movement != null) movement.enabled = false;
     }
 
     void CloseInfo(bool relockCursor)
@@ -135,50 +177,72 @@ public class Interactor : MonoBehaviour
         IsReadingPanelOpen = false;
         LastClosedAtFrame = Time.frameCount;
         relockCursorAfterClose = relockCursor;
-        if (!relockCursor)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
         enableMovementAtFrame = Time.frameCount + 1;
     }
 
-    // Текст берём из файла (infoFile) или из поля info
     string GetInfoText(ObjectData d)
     {
-        if (string.IsNullOrEmpty(d.infoFile)) return d.info ?? "";
+        if (d == null) return "";
+        // Приоритет — редактируемому полю info на сервере; infoFile только если info пустое (обратная совместимость)
+        if (!string.IsNullOrWhiteSpace(d.info))
+            return d.info;
 
-        string cached;
-        if (textCache.TryGetValue(d.infoFile, out cached)) return cached;
+        if (string.IsNullOrEmpty(d.infoFile)) return "";
+
+        if (textCache.TryGetValue(d.infoFile, out string cached)) return cached;
 
         string text;
         try
         {
-            text = ContentStore.ReadText(d.infoFile);   // файл должен быть в кодировке UTF-8
+            text = ContentStore.ReadText(d.infoFile);
             if (text == null) throw new System.IO.FileNotFoundException(d.infoFile);
         }
         catch (System.Exception e)
         {
             Debug.LogWarning("Не удалось прочитать текст '" + d.infoFile + "': " + e.Message);
-            text = d.info ?? "Текст не найден: " + d.infoFile;
+            text = "";
         }
 
         textCache[d.infoFile] = text;
         return text;
     }
 
-    // ---------- переход ----------
+    // ---------- многоуровневые телепорты (E) с обрезанием циклов ----------
 
-    async void UsePortal(string target)
+    async void UsePortalForward(string target)
     {
+        if (loader == null) return;
         busy = true;
 
+        string fromRoom = loader.CurrentRoomId;
         string targetTitle = ResolveRoomTitle(target);
         await ServerLoadingUI.FadeInCoverAsync(targetTitle, "Переход в зал...", fadeTime);
         bool ok = await loader.LoadRoom(target);
-        if (!ok) ShowToast("Не удалось открыть комнату: " + target);
+        if (ok)
+            RoomNavigation.RecordTeleportForward(fromRoom, loader.CurrentRoomId);
+        else
+            ShowToast("Не удалось открыть комнату: " + target);
         await ServerLoadingUI.FadeOutCoverAsync(fadeTime);
 
+        busy = false;
+    }
+
+    async void UsePortalBack()
+    {
+        if (loader == null) return;
+        string backTarget = RoomNavigation.PopBackTarget(loader.CurrentRoomId);
+        if (string.IsNullOrEmpty(backTarget))
+        {
+            ShowToast("Вы уже находитесь в стартовом зале.");
+            return;
+        }
+
+        busy = true;
+        string targetTitle = ResolveRoomTitle(backTarget);
+        await ServerLoadingUI.FadeInCoverAsync(targetTitle, "Возврат назад...", fadeTime);
+        bool ok = await loader.LoadRoom(backTarget);
+        if (!ok) ShowToast("Не удалось вернуться в комнату: " + backTarget);
+        await ServerLoadingUI.FadeOutCoverAsync(fadeTime);
         busy = false;
     }
 
@@ -216,11 +280,45 @@ public class Interactor : MonoBehaviour
         textStyle = MuseumUITheme.ParchmentBody;
     }
 
-    static string Verb(ObjectData d)
+    string BuildPromptText(RoomObject ro)
     {
-        if (d.type == "portal") return "E — войти: ";
-        if (d.type == "info") return "E — читать: ";
-        return "E — осмотреть: ";
+        BilliardCueRack rack = ro.GetComponentInChildren<BilliardCueRack>();
+        if (rack != null && BilliardPlayerController.Instance != null)
+            return BilliardPlayerController.Instance.HasCue ? "[E] Поставить кий" : "[E] Взять кий";
+
+        ObjectData d = ro.data;
+        if (d == null) return "";
+        d.EnsureInteractionDefaults();
+
+        List<string> parts = new List<string>(3);
+
+        if (d.eEnabled)
+        {
+            if (string.Equals(d.eMode, "back", System.StringComparison.OrdinalIgnoreCase))
+            {
+                string prev = RoomNavigation.PeekBackTarget(loader != null ? loader.CurrentRoomId : null);
+                string backName = !string.IsNullOrEmpty(prev) ? ResolveRoomTitle(prev) : "назад";
+                parts.Add($"[E] Вернуться: {backName}");
+            }
+            else if (!string.IsNullOrEmpty(d.target))
+            {
+                string dest = !string.IsNullOrEmpty(d.label) ? d.label : ResolveRoomTitle(d.target);
+                parts.Add($"[E] Войти: {dest}");
+            }
+        }
+
+        if (d.fEnabled)
+        {
+            string ft = (d.fType ?? "text").ToLowerInvariant();
+            if (ft == "video") parts.Add("[F] Видео");
+            else if (ft == "image") parts.Add("[F] Изображение");
+            else parts.Add("[F] Описание");
+        }
+
+        if (d.cEnabled)
+            parts.Add("[C] 3D-осмотр");
+
+        return string.Join("   ·   ", parts);
     }
 
     void OnGUI()
@@ -232,7 +330,7 @@ public class Interactor : MonoBehaviour
         Texture2D white = Texture2D.whiteTexture;
 
         // Точка-прицел в центре (с тёмным контуром, чтобы читалась на любом фоне)
-        if (opened == null && Cursor.lockState == CursorLockMode.Locked && !Cursor.visible)
+        if (!IsAnyOverlayOpen && Cursor.lockState == CursorLockMode.Locked && !Cursor.visible)
         {
             GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.85f);
             GUI.DrawTexture(new Rect(w / 2f - 3f, h / 2f - 3f, 6f, 6f), white);
@@ -241,66 +339,56 @@ public class Interactor : MonoBehaviour
             GUI.color = Color.white;
         }
 
-        // Подсказка «E - ...» в стиле деревянной таблички с латунной рамкой
-        if (looked != null && opened == null && !busy)
+        // Подсказка с динамическими включёнными кнопками E / F / C
+        if (looked != null && !IsAnyOverlayOpen && !busy)
         {
-            ObjectData d = looked.data;
-            BilliardCueRack rack = looked.GetComponentInChildren<BilliardCueRack>();
-            string text;
-            if (rack != null && BilliardPlayerController.Instance != null)
+            string text = BuildPromptText(looked);
+            if (!string.IsNullOrEmpty(text))
             {
-                text = BilliardPlayerController.Instance.HasCue ? "E — поставить кий" : "E — взять кий";
+                float pillW = Mathf.Clamp(promptStyle.CalcSize(new GUIContent(text)).x + 56f, 260f, Mathf.Min(820f, w - 60f));
+                Rect pill = new Rect((w - pillW) * 0.5f, h * 0.80f, pillW, 44f);
+                MuseumUITheme.DrawPromptPill(pill, text);
             }
-            else
-            {
-                string name = !string.IsNullOrEmpty(d.label) ? d.label : (d.type == "portal" ? d.target : d.id);
-                text = Verb(d) + name;
-            }
-
-            float pillW = Mathf.Clamp(promptStyle.CalcSize(new GUIContent(text)).x + 64f, 300f, Mathf.Min(720f, w - 60f));
-            Rect pill = new Rect((w - pillW) * 0.5f, h * 0.78f, pillW, 48f);
-            MuseumUITheme.DrawPromptPill(pill, text);
         }
 
-        // Панель с текстом (книга на кафедре, награда) в стиле дерева, латуни и пергамента
+        // Текстовое окно (кнопка F)
         if (opened != null)
         {
             ObjectData d = opened.data;
 
-            // Лёгкое затемнение фона за окном описания
-            GUI.color = new Color(0.05f, 0.03f, 0.015f, 0.42f);
+            GUI.color = new Color(0.05f, 0.06f, 0.08f, 0.50f);
             GUI.DrawTexture(new Rect(0f, 0f, w, h), white);
             GUI.color = Color.white;
 
             float panelW = Mathf.Clamp(w * 0.58f, 520f, 920f);
-            float panelH = Mathf.Clamp(h * 0.72f, 380f, h - 130f);
-            Rect panel = new Rect((w - panelW) * 0.5f, Mathf.Max(82f, (h - panelH) * 0.5f + 18f), panelW, panelH);
+            float panelH = Mathf.Clamp(h * 0.72f, 380f, h - 120f);
+            Rect panel = new Rect((w - panelW) * 0.5f, Mathf.Max(68f, (h - panelH) * 0.5f + 12f), panelW, panelH);
 
             string title = !string.IsNullOrEmpty(d.label) ? d.label : d.id;
+            if (!string.IsNullOrEmpty(d.author)) title += "  —  " + d.author;
+
             Rect footerRect;
             Rect contentArea = MuseumUITheme.DrawParchmentDialog(panel, title, out footerRect);
 
-            // Область текста: всё, что не влезает, обрезается и листается колесом мыши
             Rect view = new Rect(contentArea.x, contentArea.y, contentArea.width - 22f, contentArea.height);
-            float contentH = textStyle.CalcHeight(new GUIContent(openedText), view.width);
+            string displayBody = string.IsNullOrWhiteSpace(openedText) ? "Описание экспоната пока не заполнено." : openedText;
+            float contentH = textStyle.CalcHeight(new GUIContent(displayBody), view.width);
             maxScroll = Mathf.Max(0f, contentH - view.height);
 
             GUI.BeginGroup(view);
-            GUI.Label(new Rect(0f, -scroll, view.width, contentH), openedText, textStyle);
+            GUI.Label(new Rect(0f, -scroll, view.width, contentH), displayBody, textStyle);
             GUI.EndGroup();
 
-            // Латунная полоса прокрутки (только если текст длиннее окна)
             if (maxScroll > 0f)
             {
                 Rect track = new Rect(view.xMax + 10f, view.y, 10f, view.height);
                 MuseumUITheme.DrawScrollbar(track, scroll, maxScroll, view.height, contentH);
             }
 
-            string hint = maxScroll > 0f ? "E — закрыть   ·   колёсико мыши — прокрутка" : "E — закрыть";
+            string hint = maxScroll > 0f ? "F / Esc — закрыть   ·   колёсико мыши — прокрутка" : "F / Esc — закрыть";
             GUI.Label(footerRect, hint, hintStyle);
         }
 
-        // Сообщение об ошибке перехода
         if (Time.unscaledTime < toastUntil)
             MuseumUITheme.DrawToastPill(w, h * 0.16f, toast);
 

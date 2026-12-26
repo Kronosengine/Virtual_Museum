@@ -50,6 +50,7 @@ public partial class RoomEditor : MonoBehaviour
     private bool spawning;
     private bool grabIsNew;          // объект только что взят из каталога (отмена = удалить)
     private bool hintsOpen;          // развёрнута ли панель подсказок
+    private bool freeFlySetup;       // режим «Свободный полёт / Призрак» для постановки спавна и масштаба
     private bool dragHold;           // объект тащат с зажатой ЛКМ (отпустил, и он встал)
     private RoomObject dragCandidate;
     private float lmbDownAt;
@@ -62,7 +63,35 @@ public partial class RoomEditor : MonoBehaviour
 
     public bool IsMenuOpen
     {
-        get { return menuOpen; }
+        get { return menuOpen || inspectorOpen; }
+    }
+
+    public bool IsFreeFlySetup => freeFlySetup;
+
+    public void StartFreeFlySetup(string bannerHint = null)
+    {
+        if (movement == null) return;
+        if (menuOpen) CloseMenu(false);
+        if (inspectorOpen) CloseInspector(false);
+        if (grabbing) CancelGrab();
+
+        Active = true;
+        freeFlySetup = true;
+        movement.enabled = true;
+        movement.SetFreeFly(true);
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+        ShowToast(string.IsNullOrEmpty(bannerHint)
+            ? "Свободный полёт: пролетите внутрь зала и нажмите Enter, чтобы поставить спавн"
+            : bannerHint);
+    }
+
+    public void StopFreeFlySetup()
+    {
+        if (!freeFlySetup) return;
+        freeFlySetup = false;
+        if (movement != null) movement.SetFreeFly(false);
+        ShowToast("Режим полёта выключен. Теперь можно расставлять предметы (Tab) и настраивать E/F/C (I).");
     }
 
     void Awake()
@@ -107,9 +136,19 @@ public partial class RoomEditor : MonoBehaviour
         dragHold = false;
         dragCandidate = null;
         dirty = false;
+        if (inspectorOpen) CloseInspector(false);
+        if (freeFlySetup)
+        {
+            freeFlySetup = false;
+            if (movement != null) movement.SetFreeFly(false);
+        }
 
         if (Active && Session.IsModerator)
             _ = RefreshPermissionsAndNotifyAsync();
+
+        // Если открыта только что импортированная комната с needsSpawnSetup, сразу включаем «Свободный полёт»
+        if (Active && CanEditCurrentRoom() && loader != null && loader.Data != null && loader.Data.needsSpawnSetup)
+            StartFreeFlySetup("Новая комната: пролетите сквозь стены внутрь и нажмите Enter для точки появления");
     }
 
     async Task RefreshPermissionsAndNotifyAsync()
@@ -169,6 +208,8 @@ public partial class RoomEditor : MonoBehaviour
     public void OnAccountLogout()
     {
         if (menuOpen) CloseMenu(false);
+        if (inspectorOpen) CloseInspector(false);
+        if (freeFlySetup) StopFreeFlySetup();
         if (Active) Exit();
         Session.Clear();
         if (toolsButton != null)
@@ -179,6 +220,7 @@ public partial class RoomEditor : MonoBehaviour
     public void CloseMenuForUI()
     {
         if (menuOpen) CloseMenu(false);
+        if (inspectorOpen) CloseInspector(false);
     }
 
     public void SetToolsButtonVisible(bool visible)
@@ -224,7 +266,8 @@ public partial class RoomEditor : MonoBehaviour
 
         if (Input.GetKeyDown(toggleKey))
         {
-            if (menuOpen) { CloseMenu(); Exit(); }
+            if (inspectorOpen) { CloseInspector(); Exit(); }
+            else if (menuOpen) { CloseMenu(); Exit(); }
             else _ = ToggleAsync();
             return;
         }
@@ -238,6 +281,13 @@ public partial class RoomEditor : MonoBehaviour
             return;
         }
 
+        // Открыт инспектор объекта (E/F/C): курсор свободен
+        if (inspectorOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) CloseInspector(true);
+            return;
+        }
+
         // Каталог открыт: курсор свободен, управляем мышкой
         if (menuOpen)
         {
@@ -245,10 +295,51 @@ public partial class RoomEditor : MonoBehaviour
             return;
         }
 
+        // Режим «Свободный полёт / Призрак» для постановки точки появления и масштаба
+        if (freeFlySetup)
+        {
+            if (Input.GetKeyDown(KeyCode.Tab)) { OpenMenu(); return; }
+            if (Cursor.lockState != CursorLockMode.Locked || reloading) return;
+
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+            {
+                Vector3 pos = loader.SetSpawnFromFreeFly(out bool snapped);
+                MarkDirty();
+                Save();
+                StopFreeFlySetup();
+                ShowToast(snapped
+                    ? $"Точка появления установлена на полу ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}) и сохранена!"
+                    : "Точка появления установлена здесь и сохранена!");
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.LeftBracket))
+            {
+                ApplyRoomScale(loader.RoomModelScale * 0.8f);
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.RightBracket))
+            {
+                ApplyRoomScale(loader.RoomModelScale * 1.25f);
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.G))
+            {
+                StopFreeFlySetup();
+                return;
+            }
+            return;
+        }
+
         if (Cursor.lockState != CursorLockMode.Locked || reloading) return;
 
         if (Input.GetKeyDown(KeyCode.H)) hintsOpen = !hintsOpen;
         if (Input.GetKeyDown(KeyCode.Tab) && !grabbing) { OpenMenu(); return; }
+        if (Input.GetKeyDown(KeyCode.I) && !grabbing && (selected != null || hovered != null))
+        {
+            if (selected == null) selected = hovered;
+            OpenInspector();
+            return;
+        }
 
         bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
         if (ctrl && Input.GetKeyDown(KeyCode.S)) { Save(); return; }
@@ -350,6 +441,8 @@ public partial class RoomEditor : MonoBehaviour
     void Exit()
     {
         if (menuOpen) CloseMenu();
+        if (inspectorOpen) CloseInspector();
+        if (freeFlySetup) StopFreeFlySetup();
         if (grabbing) CancelGrab();
         selected = null;
         hovered = null;
@@ -605,6 +698,16 @@ public partial class RoomEditor : MonoBehaviour
     {
         if (!RequireRoomAccess()) return;
 
+        // Двухстороннее правило гарантированного выхода: нельзя сохранить комнату без выхода (E -> Вернуться назад),
+        // если на неё уже ссылаются телепорты из других комнат!
+        if (!RoomNavigation.CanSaveRoom(loader.Data, out string exitBlockError))
+        {
+            ShowToast(exitBlockError);
+            SetInspectorStatus(exitBlockError, true);
+            menuMessage = exitBlockError;
+            return;
+        }
+
         try
         {
             if (loader.SaveRoom())
@@ -797,7 +900,7 @@ public partial class RoomEditor : MonoBehaviour
         if (Active)
         {
             // Запасной перехват Delete/Backspace через IMGUI (если фокус/раскладка в Unity Editor съедает Input.GetKeyDown(Delete))
-            if (!menuOpen && !reloading && Cursor.lockState == CursorLockMode.Locked
+            if (!menuOpen && !inspectorOpen && !freeFlySetup && !reloading && Cursor.lockState == CursorLockMode.Locked
                 && Event.current.type == EventType.KeyDown
                 && (Event.current.keyCode == KeyCode.Delete || Event.current.keyCode == KeyCode.Backspace)
                 && (selected != null || hovered != null))
@@ -815,15 +918,17 @@ public partial class RoomEditor : MonoBehaviour
             }
 
             DrawPanel(white);
+            if (freeFlySetup) DrawFreeFlyBanner(w);
             if (menuOpen) DrawMenu(w, h, white);
+            if (inspectorOpen) DrawInspector(w, h);
 
             // Название объекта под прицелом в стиле технической таблички
-            if (hovered != null && !grabbing && !menuOpen)
+            if (hovered != null && !grabbing && !menuOpen && !inspectorOpen && !freeFlySetup)
             {
                 string titleText = Describe(hovered);
                 string subText = !CanEditCurrentRoom()
                     ? "нет ключа доступа к этой комнате"
-                    : (IsMovable(hovered) ? "клик — выбрать · держать ЛКМ — перетащить · Del / Backspace / X — удалить" : "часть модели комнаты");
+                    : (IsMovable(hovered) ? "ЛКМ — выбрать · I — свойства (E/F/C) · Del / X — удалить" : "часть модели комнаты · I — свойства (E/F/C)");
 
                 float bw = Mathf.Clamp(Mathf.Max(
                     boldStyle.CalcSize(new GUIContent(titleText)).x,
@@ -856,7 +961,7 @@ public partial class RoomEditor : MonoBehaviour
             string head = "РЕДАКТИРОВАНИЕ (" + Session.RoleLabel + ") · " + title
                         + accessTag
                         + (dirty ? "   [НЕ СОХРАНЕНО]" : "") + selShort;
-            string sub = "Tab — каталог   ·   H — подсказки   ·   F2 — выход";
+            string sub = "Tab — каталог   ·   I — свойства объекта (E/F/C)   ·   H — подсказки   ·   F2 — выход";
             float hh = smallStyle.CalcHeight(new GUIContent(head), pw - 32f);
             Rect small = new Rect(16f, 62f, pw, hh + 38f);
             MuseumUITheme.DrawWoodPanel(small, 0.96f, true);
@@ -871,11 +976,12 @@ public partial class RoomEditor : MonoBehaviour
 
         string hints =
             "ЛКМ — выбрать объект; держать ЛКМ — перетащить\n" +
+            "I — настроить свойства объекта (E — телепорт, F — текст/фото/видео, C — 3D-осмотр)\n" +
             "G — взять и носить (ЛКМ — поставить, ПКМ — отмена)\n" +
             "Q / E — повернуть     R / F — выше / ниже\n" +
             "Колесо мыши — уменьшить / увеличить  (Shift — точнее)\n" +
             "Delete / Backspace / X — удалить\n" +
-            "Tab — каталог (предметы, комнаты)\n" +
+            "Tab — каталог (предметы, комнаты, загрузка .blend/.glb)\n" +
             "Ctrl+S — сохранить     F5 — отменить несохранённое\n" +
             "H — свернуть это окно     F2 — выйти из режима";
 
@@ -910,5 +1016,23 @@ public partial class RoomEditor : MonoBehaviour
         MuseumUITheme.DrawDivider(new Rect(panel.x + 18f, y, panel.width - 36f, 2f));
         y += 8f;
         GUI.Label(new Rect(panel.x + 18f, y, panel.width - 36f, hSel), sel, labelStyle);
+    }
+
+    void DrawFreeFlyBanner(float w)
+    {
+        float bw = Mathf.Clamp(w * 0.56f, 540f, 760f);
+        float bh = 104f;
+        Rect r = new Rect((w - bw) * 0.5f, 64f, bw, bh);
+        MuseumUITheme.DrawWoodPanel(r, 0.97f, true);
+
+        Bounds b;
+        string sizeStr = loader != null && loader.TryGetRoomModelBounds(out b)
+            ? $"Размер: {b.size.x:0.0} × {b.size.y:0.0} × {b.size.z:0.0} м   ·   Масштаб ×{loader.RoomModelScale:0.##}"
+            : $"Масштаб ×{(loader != null ? loader.RoomModelScale : 1f):0.##}";
+
+        GUI.Label(new Rect(r.x + 18f, r.y + 10f, r.width - 36f, 22f), "РЕЖИМ «СВОБОДНЫЙ ПОЛЁТ / ПРИЗРАК» — НАСТРОЙКА ТОЧКИ ПОЯВЛЕНИЯ", MuseumUITheme.HeaderBrass);
+        GUI.Label(new Rect(r.x + 18f, r.y + 34f, r.width - 36f, 22f), "WASD + Мышь — полёт сквозь стены   ·   Space / Ctrl — вверх / вниз   ·   Shift — быстрее", labelStyle);
+        GUI.Label(new Rect(r.x + 18f, r.y + 58f, r.width - 36f, 20f), "[ / ] — уменьшить / увеличить комнату   ·   " + sizeStr, smallStyle);
+        GUI.Label(new Rect(r.x + 18f, r.y + 78f, r.width - 36f, 20f), "ENTER — поставить точку появления здесь (автопривязка к полу) и сохранить   ·   G — выход из полёта", MuseumUITheme.HeaderBrass);
     }
 }

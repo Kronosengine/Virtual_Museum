@@ -60,6 +60,8 @@ public class RoomLoader : MonoBehaviour
             bool ok = await LoadRoom(startRoomId);
             if (!ok && !string.Equals(startRoomId, "hall", System.StringComparison.OrdinalIgnoreCase))
                 await LoadRoom("hall");
+            if (!string.IsNullOrEmpty(CurrentRoomId))
+                RoomNavigation.ResetToRoom(CurrentRoomId);
         }
         finally
         {
@@ -128,11 +130,14 @@ public class RoomLoader : MonoBehaviour
         if (ServerLoadingUI.IsFullCoverActive)
             ServerLoadingUI.SetCoverInfo(roomLabel, "Загрузка экспонатов и медиа...", 0.72f);
 
-        // Все объекты грузятся параллельно
+        // Все объекты грузятся параллельно (предварительно мигрируем поля E/F/C и specialType)
         List<Task> tasks = new List<Task>();
         if (data.objects != null)
             foreach (ObjectData obj in data.objects)
+            {
+                if (obj != null) obj.EnsureInteractionDefaults();
                 tasks.Add(SpawnObject(obj, root));
+            }
         await Task.WhenAll(tasks);
         if (root == null) return false;
 
@@ -998,6 +1003,60 @@ public class RoomLoader : MonoBehaviour
         if (Data == null || player == null) return;
         Data.spawn = ToArray(player.position);
         Data.spawnYaw = Round(player.eulerAngles.y);
+        Data.needsSpawnSetup = false;
+    }
+
+    // Постановка спавна из режима «Свободный полёт»: луч вниз прижимает точку появления ровно к полу под ногами
+    public Vector3 SetSpawnFromFreeFly(out bool snappedToFloor)
+    {
+        snappedToFloor = false;
+        if (Data == null || player == null) return Vector3.zero;
+
+        Vector3 targetPos = player.position;
+        float halfH = GetPlayerWorldHeight() * 0.5f;
+
+        RaycastHit[] hits = Physics.RaycastAll(player.position + Vector3.up * 0.5f, Vector3.down, 120f, ~0, QueryTriggerInteraction.Ignore);
+        if (hits.Length > 0)
+        {
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (RaycastHit h in hits)
+            {
+                if (h.collider == null) continue;
+                if (h.collider.transform.IsChildOf(player)) continue;
+                RoomObject ro = h.collider.GetComponentInParent<RoomObject>();
+                if (ro != null && ro.data != null && (ro.data.shape ?? "").ToLowerInvariant() == "none") continue;
+                targetPos = h.point + Vector3.up * (halfH + 0.15f);
+                snappedToFloor = true;
+                break;
+            }
+        }
+
+        Data.spawn = ToArray(targetPos);
+        Data.spawnYaw = Round(player.eulerAngles.y);
+        Data.needsSpawnSetup = false;
+        return targetPos;
+    }
+
+    // Мгновенно обновляет картинку на объекте-примитиве прямо в сцене (без перезагрузки комнаты)
+    public async Task<bool> ApplyObjectImageAsync(RoomObject ro, string imagePath)
+    {
+        if (ro == null || ro.data == null) return false;
+        ro.data.image = imagePath ?? "";
+        Renderer r = ro.GetComponentInChildren<Renderer>();
+        if (r == null) return false;
+
+        if (string.IsNullOrEmpty(imagePath))
+        {
+            r.material.mainTexture = null;
+            r.material.color = ParseColor(ro.data.color);
+            return true;
+        }
+
+        Texture2D tex = await MediaStore.LoadImageAsync(imagePath);
+        if (this == null || ro == null || tex == null) return false;
+        r.material.mainTexture = tex;
+        r.material.color = Color.white;
+        return true;
     }
 
     // Добавляет новый объект в текущую комнату (и в данные, и в сцену) и возвращает его

@@ -80,8 +80,8 @@ public static class RoomLighting
         foreach (Light l in UnityEngine.Object.FindObjectsOfType<Light>())
         {
             if (l == null || l.type != LightType.Directional || !l.enabled) continue;
-            // Не отключаем свет скрытой камеры PreviewRenderer (слой 31) и наши серверные Blender-SUN лампы
-            if (l.cullingMask == (1 << 31)) continue;
+            // Не отключаем свет скрытых камер PreviewRenderer (слой 31), ExhibitViewer3D (слой 30) и серверных BL_ SUN ламп
+            if (l.cullingMask == (1 << 31) || l.cullingMask == (1 << 30)) continue;
             if (l.name != null && l.name.StartsWith("BL_", StringComparison.Ordinal)) continue;
             l.enabled = false;
         }
@@ -148,6 +148,11 @@ public static class RoomLighting
             reflectionIntensity = 1.05f;
             exposure = 1.02f;
         }
+
+        if (d.outdoorSun && !HasBlenderSun(roomRoot))
+            SpawnOutdoorSun(roomRoot);
+
+        ApplyPerRoomLightOverrides(roomRoot, d);
 
         Camera mainCam = Camera.main;
         if (mainCam != null)
@@ -823,5 +828,52 @@ public static class RoomLighting
     {
         if (rgb == null || rgb.Length < 3) return fallback;
         return new Color(rgb[0], rgb[1], rgb[2], 1f);
+    }
+
+    static bool HasBlenderSun(Transform roomRoot)
+    {
+        if (roomRoot == null) return false;
+        foreach (Light l in roomRoot.GetComponentsInChildren<Light>(true))
+            if (l != null && l.type == LightType.Directional && l.enabled)
+                return true;
+        return false;
+    }
+
+    static void SpawnOutdoorSun(Transform roomRoot)
+    {
+        GameObject go = new GameObject("BL_OutdoorSun");
+        go.transform.SetParent(roomRoot, false);
+        go.transform.rotation = Quaternion.Euler(46f, -34f, 0f);
+        Light l = go.AddComponent<Light>();
+        l.type = LightType.Directional;
+        l.color = new Color(1.0f, 0.96f, 0.88f);
+        l.intensity = 1.15f;
+        l.shadows = LightShadows.Soft;
+        l.shadowStrength = 0.72f;
+        l.shadowBias = 0.03f;
+        l.shadowNormalBias = 0.22f;
+        l.shadowResolution = LightShadowResolution.VeryHigh;
+        l.renderMode = LightRenderMode.ForcePixel;
+    }
+
+    // Применяет индивидуальные настройки света комнаты из JSON (яркость и цветовая температура)
+    static void ApplyPerRoomLightOverrides(Transform roomRoot, RoomData d)
+    {
+        if (roomRoot == null || d == null) return;
+        float bright = d.lightBrightness > 0.05f ? Mathf.Clamp(d.lightBrightness, 0.3f, 2.2f) : 1f;
+        float warmth = Mathf.Clamp(d.lightWarmth, -1f, 1f);
+        if (Mathf.Abs(bright - 1f) < 0.01f && Mathf.Abs(warmth) < 0.01f) return;
+
+        Color tint = warmth >= 0f
+            ? Color.Lerp(Color.white, new Color(1.0f, 0.87f, 0.72f), warmth * 0.55f)
+            : Color.Lerp(Color.white, new Color(0.78f, 0.89f, 1.0f), -warmth * 0.55f);
+
+        foreach (Light l in roomRoot.GetComponentsInChildren<Light>(true))
+        {
+            if (l == null) continue;
+            l.intensity *= bright;
+            l.color *= tint;
+        }
+        RenderSettings.ambientIntensity = Mathf.Clamp(bright, 0.5f, 1.5f);
     }
 }

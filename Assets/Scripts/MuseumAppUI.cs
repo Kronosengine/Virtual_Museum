@@ -79,6 +79,7 @@ public class MuseumAppUI : MonoBehaviour
     {
         get
         {
+            if (Interactor.IsAnyOverlayOpen) return true;
             if (Instance == null) return false;
             return Instance.activeModal != ModalKind.None || Instance.accountDropdownOpen;
         }
@@ -209,8 +210,8 @@ public class MuseumAppUI : MonoBehaviour
             {
                 accountDropdownOpen = false;
             }
-            else if (!Session.IsManager && !Interactor.IsReadingPanelOpen
-                && Interactor.LastClosedAtFrame != Time.frameCount
+            else if (!Session.IsManager && !Interactor.IsAnyOverlayOpen
+                && Interactor.AnyLastClosedAtFrame != Time.frameCount
                 && !(RoomEditor.Instance != null && RoomEditor.Instance.IsMenuOpen))
             {
                 OpenModal(ModalKind.PauseMenu);
@@ -1064,9 +1065,9 @@ public class MuseumAppUI : MonoBehaviour
         if (GUI.Button(closeBtn, "✕", MuseumUITheme.ButtonDanger))
             Defer(() => CloseModal(!Session.IsManager));
 
-        MuseumUITheme.DrawCassetteRibbon(new Rect(hdrBar.x, hdrBar.yMax, hdrBar.width, 7f), 1f);
+        MuseumUITheme.DrawCassetteRibbon(new Rect(hdrBar.x, hdrBar.yMax, hdrBar.width, 3f), 1f);
 
-        return new Rect(modalRect.x + 22f, modalRect.y + hdrH + 20f, modalRect.width - 44f, modalRect.height - hdrH - 34f);
+        return new Rect(modalRect.x + 22f, modalRect.y + hdrH + 16f, modalRect.width - 44f, modalRect.height - hdrH - 30f);
     }
 
     // --- 0. Компактное меню паузы для гостя (по Esc) ---

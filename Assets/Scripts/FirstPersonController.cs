@@ -23,9 +23,18 @@ public class FirstPersonController : MonoBehaviour
     public float jumpHeight = 1.2f;      // высота прыжка в метрах
 
     public bool IsCrouching { get; private set; }
+    public bool IsFreeFly { get; private set; }
     public float CurrentMoveSpeed { get; private set; }
     public static System.Func<bool> ExternalModalCheck;
     public static System.Func<bool> ExternalPointerOverUI;
+
+    public void SetFreeFly(bool enabled)
+    {
+        IsFreeFly = enabled;
+        verticalVelocity = 0f;
+        if (controller != null)
+            controller.enabled = !enabled;
+    }
 
     private CharacterController controller;
     private float verticalVelocity;
@@ -103,7 +112,10 @@ public class FirstPersonController : MonoBehaviour
         }
 
         // Esc - освободить курсор, клик - снова захватить
-        if (Input.GetKeyDown(KeyCode.Escape) && MuseumAppUI.LastModalClosedAtFrame != Time.frameCount) LockCursor(false);
+        if (Input.GetKeyDown(KeyCode.Escape)
+            && MuseumAppUI.LastModalClosedAtFrame != Time.frameCount
+            && Interactor.AnyLastClosedAtFrame != Time.frameCount)
+            LockCursor(false);
         if (Input.GetMouseButtonDown(0) && (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
             && !(EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             && !(ExternalPointerOverUI != null && ExternalPointerOverUI())) LockCursor(true);
@@ -115,8 +127,33 @@ public class FirstPersonController : MonoBehaviour
         }
 
         Look();
-        UpdateCrouch();
-        Move();
+        if (IsFreeFly)
+        {
+            MoveFreeFly();
+        }
+        else
+        {
+            UpdateCrouch();
+            Move();
+        }
+    }
+
+    void MoveFreeFly()
+    {
+        float x = Input.GetAxis("Horizontal");
+        float z = Input.GetAxis("Vertical");
+        float y = (Input.GetKey(KeyCode.Space) ? 1f : 0f)
+                - ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) ? 1f : 0f);
+
+        float speed = Input.GetKey(KeyCode.LeftShift) ? runSpeed * 3.0f : walkSpeed * 2.2f;
+        Vector3 dir = (cameraTransform != null ? cameraTransform.forward : transform.forward) * z
+                    + transform.right * x
+                    + Vector3.up * y;
+        if (dir.sqrMagnitude > 1f) dir.Normalize();
+
+        Vector3 delta = dir * speed * Time.deltaTime;
+        transform.position += delta;
+        CurrentMoveSpeed = dir.magnitude * speed;
     }
 
     void UpdateCrouch()
