@@ -4,21 +4,21 @@ using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
 
-// Полностью адаптивный процедурный интерфейс приложения (без растягивающихся PNG-картинок):
-// Работает ровно на любых экранах и соотношениях сторон (16:9, 16:10, 21:9 ultrawide, 4:3, 4K).
-// Включает:
-// - Верхнюю шапку («Виртуальный Музей», текущий зал, «Инструменты», переключатель аккаунтов как в ВК, кнопки окна —/□/✕)
-// - Выпадающее меню мульти-аккаунтов (мгновенное переключение между Админом, Модераторами и Гостем)
-// - Адаптивные окна: Вход, Регистрация, Подтверждение кода (с таймером), Сброс пароля, Настройки сервера
-// - Личный кабинет модератора (запрос ключей с русскими названиями и статуса админа)
-// - Личный кабинет администратора (модераторы + ключи + бан, почта/заявки, стартовая комната музея + адрес сервера)
+// Полностью адаптивный процедурный интерфейс в стиле NASA-Punk / Swiss Editorial:
+// - Для обычного посетителя (Гость): ЧИСТЫЙ экран без верхней полоски!
+//   Esc открывает аккуратное меню паузы/выхода; F10 (или F8) — вход персонала / быстрый переключатель профилей.
+// - Для администратора / модератора (после входа): сверху появляется компактная панель управления
+//   (текущий зал, «Инструменты», ВК-переключатель профилей, системные кнопки — / □ / ✕).
+// - Никаких растягивающихся PNG — идеально на 16:9, 21:9 ultrawide, 4:3 и 4K.
 public class MuseumAppUI : MonoBehaviour
 {
-    public const float TopBarHeight = 54f;
+    public const float TopBarHeight = 50f;
 
     public static MuseumAppUI Instance { get; private set; }
+    public static bool IsTopBarVisible => Instance != null && Session.IsManager;
+    public static int LastModalClosedAtFrame { get; private set; } = -1;
 
-    private enum ModalKind { None, Login, Register, Forgot, VerifyCode, ModerCabinet, AdminCabinet, ServerSettings }
+    private enum ModalKind { None, PauseMenu, Login, Register, Forgot, VerifyCode, ModerCabinet, AdminCabinet, ServerSettings }
     private enum AdminTab { Moderators, Mail, MuseumSettings }
 
     private ModalKind activeModal = ModalKind.None;
@@ -28,7 +28,7 @@ public class MuseumAppUI : MonoBehaviour
     private Rect modalRect;
     private Action deferredAction;
 
-    // Тост-уведомление в верхней части экрана
+    // Уведомление
     private string noticeText = "";
     private bool noticeIsError;
     private float noticeUntil;
@@ -73,7 +73,7 @@ public class MuseumAppUI : MonoBehaviour
     private List<RoomInfo> cachedRooms = new List<RoomInfo>();
 
     private RoomLoader roomLoader;
-    private GUIStyle dropdownItemStyle, dropdownEmailStyle, winBtnStyle, roomChipStyle, keyRowStyle;
+    private GUIStyle dropdownItemStyle, dropdownEmailStyle, winBtnStyle, roomChipStyle, keyRowStyle, darkTitleStyle;
 
     public static bool BlocksGameplayInput
     {
@@ -90,7 +90,7 @@ public class MuseumAppUI : MonoBehaviour
         if (Instance.activeModal != ModalKind.None) return true;
 
         Vector2 mp = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-        if (mp.y <= TopBarHeight + 4f) return true;
+        if (IsTopBarVisible && mp.y <= TopBarHeight + 4f) return true;
         if (Instance.accountDropdownOpen && Instance.dropdownRect.Contains(mp)) return true;
         if (RoomEditor.Instance != null && RoomEditor.Instance.IsMenuOpen) return true;
         return false;
@@ -134,8 +134,6 @@ public class MuseumAppUI : MonoBehaviour
         }
     }
 
-    // Скрываем старый растровый Canvas (который растягивался на 21:9 и разных экранах),
-    // не ломая сцену и ссылки других скриптов.
     void DisableLegacyRasterCanvas()
     {
         foreach (Canvas c in FindObjectsOfType<Canvas>(true))
@@ -172,12 +170,51 @@ public class MuseumAppUI : MonoBehaviour
         if (codeTimerActive && DateTimeOffset.UtcNow >= codeTimerEnd)
             codeTimerActive = false;
 
+        if (ServerLoadingUI.IsFullCoverActive) return;
+
+        // F10 или F8 — быстрый доступ персонала (вход / ВК-переключатель профилей)
+        if (Input.GetKeyDown(KeyCode.F10) || Input.GetKeyDown(KeyCode.F8))
+        {
+            if (activeModal == ModalKind.Login)
+            {
+                CloseModal(true);
+            }
+            else if (!Session.IsManager)
+            {
+                OpenModal(ModalKind.Login);
+            }
+            else
+            {
+                if (activeModal != ModalKind.None) CloseModal(false);
+                accountDropdownOpen = !accountDropdownOpen;
+                if (accountDropdownOpen)
+                {
+                    RoomEditor.Instance?.CloseMenuForUI();
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
+            }
+            return;
+        }
+
+        // Esc — закрытие открытого окна, либо меню паузы для гостя (т.к. у гостя нет верхней панели)
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (activeModal != ModalKind.None)
-                CloseModal();
+            {
+                bool relock = activeModal == ModalKind.PauseMenu || !Session.IsManager;
+                CloseModal(relock);
+            }
             else if (accountDropdownOpen)
+            {
                 accountDropdownOpen = false;
+            }
+            else if (!Session.IsManager && !Interactor.IsReadingPanelOpen
+                && Interactor.LastClosedAtFrame != Time.frameCount
+                && !(RoomEditor.Instance != null && RoomEditor.Instance.IsMenuOpen))
+            {
+                OpenModal(ModalKind.PauseMenu);
+            }
         }
     }
 
@@ -198,7 +235,7 @@ public class MuseumAppUI : MonoBehaviour
         else if (kind == ModalKind.AdminCabinet) { serverUrlInput = AppConfig.URL; serverStatusMsg = ""; _ = LoadAdminCabinetAsync(); }
     }
 
-    void CloseModal()
+    void CloseModal(bool relockCursor = false)
     {
         if (activeModal == ModalKind.VerifyCode && Data.IsNotEndRegistration)
         {
@@ -207,6 +244,13 @@ public class MuseumAppUI : MonoBehaviour
         }
         activeModal = ModalKind.None;
         codeTimerActive = false;
+        LastModalClosedAtFrame = Time.frameCount;
+
+        if (relockCursor)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
     }
 
     // ---------- сетевые действия: авторизация ----------
@@ -245,7 +289,7 @@ public class MuseumAppUI : MonoBehaviour
 
             loginPass = "";
             activeModal = ModalKind.None;
-            ShowNotice($"Вход выполнен: {answer.res.name} ({Session.RoleLabel})");
+            ShowNotice($"ВХОД: {answer.res.name} // {Session.RoleLabel.ToUpperInvariant()}");
         }
         catch (Exception e)
         {
@@ -293,7 +337,7 @@ public class MuseumAppUI : MonoBehaviour
             codeErr = "";
             StartCodeTimer(120);
             activeModal = ModalKind.VerifyCode;
-            ShowNotice("Код подтверждения отправлен на почту (в локальном режиме — в лог сервера).");
+            ShowNotice("Код подтверждения отправлен на почту.");
         }
         catch (Exception e)
         {
@@ -430,9 +474,10 @@ public class MuseumAppUI : MonoBehaviour
     async Task SwitchProfileAsync(AccountManager.SavedProfile profile)
     {
         accountDropdownOpen = false;
+        activeModal = ModalKind.None;
         RoomEditor.Instance?.CloseMenuForUI();
         bool ok = await AccountManager.SwitchToProfileAsync(profile);
-        if (ok) ShowNotice($"Активный профиль: {profile.name} ({Session.RoleLabel})");
+        if (ok) ShowNotice($"ПРОФИЛЬ: {profile.name} // {Session.RoleLabel.ToUpperInvariant()}");
     }
 
     void SwitchToGuest()
@@ -440,7 +485,9 @@ public class MuseumAppUI : MonoBehaviour
         accountDropdownOpen = false;
         activeModal = ModalKind.None;
         AccountManager.SwitchToGuest();
-        ShowNotice("Вы переключились в режим гостя.");
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+        ShowNotice("РЕЖИМ ГОСТЯ // Панель скрыта (F10 — вход персонала)");
     }
 
     // ---------- сетевые действия: кабинет модератора ----------
@@ -660,7 +707,7 @@ public class MuseumAppUI : MonoBehaviour
         if (ok)
         {
             if (roomLoader != null) roomLoader.startRoomId = roomId;
-            ShowNotice($"Стартовая комната изменена на: «{roomTitle}» ({roomId}).");
+            ShowNotice($"СТАРТОВЫЙ ЗАЛ: «{roomTitle}» ({roomId})");
         }
         else
         {
@@ -679,7 +726,7 @@ public class MuseumAppUI : MonoBehaviour
             using (var resp = await AppConfig.Http.GetAsync(clean + "/health"))
             {
                 serverStatusMsg = resp.IsSuccessStatusCode
-                    ? "Связь установлена (сервер отвечает 200 OK)."
+                    ? "OK // Связь установлена (HTTP 200)."
                     : $"Сервер ответил кодом {(int)resp.StatusCode}.";
             }
         }
@@ -700,7 +747,7 @@ public class MuseumAppUI : MonoBehaviour
             serverStatusMsg = "Укажите адрес, начинающийся с http:// или https://";
             return;
         }
-        serverStatusMsg = "Адрес сохранён в server_config.txt. Синхронизация...";
+        serverStatusMsg = "Сохранено в server_config.txt. Синхронизация...";
         ModelStore.ClearCache();
         string startId = await ContentStore.SyncMuseumConfigAsync();
         await RoomLighting.SyncPresetsFromServerAsync();
@@ -713,8 +760,8 @@ public class MuseumAppUI : MonoBehaviour
             roomLoader.startRoomId = startId;
             await roomLoader.LoadRoom(startId);
         }
-        serverStatusMsg = "Готово! Подключено к " + AppConfig.URL;
-        ShowNotice("Подключено к серверу: " + AppConfig.URL);
+        serverStatusMsg = "Подключено: " + AppConfig.URL;
+        ShowNotice("СЕРВЕР: " + AppConfig.URL);
     }
 
     // ---------- стили и OnGUI ----------
@@ -727,21 +774,22 @@ public class MuseumAppUI : MonoBehaviour
         dropdownItemStyle = new GUIStyle(MuseumUITheme.ButtonSmall)
         {
             alignment = TextAnchor.MiddleLeft,
-            padding = new RectOffset(12, 10, 4, 4),
-            fontSize = 14
+            padding = new RectOffset(10, 10, 4, 4),
+            fontSize = 13
         };
 
         dropdownEmailStyle = new GUIStyle(GUI.skin.label)
         {
+            font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
             fontSize = 12,
             alignment = TextAnchor.MiddleLeft,
             clipping = TextClipping.Clip
         };
-        dropdownEmailStyle.normal.textColor = MuseumUITheme.MutedCream;
+        dropdownEmailStyle.normal.textColor = MuseumUITheme.InkMuted;
 
         winBtnStyle = new GUIStyle(MuseumUITheme.ButtonSmall)
         {
-            fontSize = 16,
+            fontSize = 15,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             padding = new RectOffset(0, 0, 0, 0)
@@ -749,19 +797,29 @@ public class MuseumAppUI : MonoBehaviour
 
         roomChipStyle = new GUIStyle(GUI.skin.label)
         {
-            fontSize = 14,
+            font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
+            fontSize = 13,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleLeft,
             clipping = TextClipping.Clip
         };
-        roomChipStyle.normal.textColor = MuseumUITheme.CreamText;
+        roomChipStyle.normal.textColor = MuseumUITheme.InkMuted;
 
         keyRowStyle = new GUIStyle(MuseumUITheme.ButtonSmall)
         {
             alignment = TextAnchor.MiddleLeft,
             padding = new RectOffset(10, 10, 4, 4),
-            fontSize = 14
+            fontSize = 13
         };
+
+        darkTitleStyle = new GUIStyle(GUI.skin.label)
+        {
+            font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
+            fontSize = 16,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        darkTitleStyle.normal.textColor = Color.white;
     }
 
     void OnGUI()
@@ -774,9 +832,12 @@ public class MuseumAppUI : MonoBehaviour
         float w = Screen.width;
         float h = Screen.height;
 
-        DrawTopBar(w);
+        // Верхняя панель показывается ТОЛЬКО администратору / модератору!
+        // У обычного посетителя (Гостя) 100% чистый полноэкранный музей без лишних полос.
+        if (IsTopBarVisible)
+            DrawTopBar(w);
 
-        if (accountDropdownOpen)
+        if (accountDropdownOpen && IsTopBarVisible)
             DrawAccountDropdown(w, h);
 
         if (activeModal != ModalKind.None)
@@ -784,25 +845,22 @@ public class MuseumAppUI : MonoBehaviour
 
         if (Time.unscaledTime < noticeUntil && !string.IsNullOrEmpty(noticeText))
         {
-            Color prev = GUI.color;
-            if (noticeIsError) GUI.color = new Color(1f, 0.85f, 0.82f, 1f);
-            MuseumUITheme.DrawToastPill(w, TopBarHeight + 34f, noticeText);
-            GUI.color = prev;
+            float toastY = IsTopBarVisible ? (TopBarHeight + 32f) : 34f;
+            MuseumUITheme.DrawToastPill(w, toastY, noticeText);
         }
     }
 
-    // ---------- верхняя адаптивная шапка ----------
+    // ---------- верхняя адаптивная панель персонала (только для Админа / Модератора) ----------
 
     void DrawTopBar(float w)
     {
         Rect bar = new Rect(0f, 0f, w, TopBarHeight);
         MuseumUITheme.DrawTopBarBackground(bar);
 
-        // Правая группа: фиксированные чёткие размеры — никогда не растягивается на 21:9 и 4K!
         float xRight = w - 10f;
 
-        // 3 системные кнопки окна (✕, □, —)
-        const float winSz = 34f;
+        // Системные кнопки окна (фиксированные чёткие квадраты 32×32)
+        const float winSz = 32f;
         const float winGap = 5f;
         float winY = (TopBarHeight - winSz) * 0.5f;
 
@@ -817,13 +875,11 @@ public class MuseumAppUI : MonoBehaviour
         if (GUI.Button(rFull, "□", winBtnStyle)) Defer(WindowControlButtons.ToggleFullscreen);
         if (GUI.Button(rExit, "✕", MuseumUITheme.ButtonDanger)) Defer(WindowControlButtons.QuitApplication);
 
-        // Переключатель аккаунта (в стиле ВК)
-        string profileLabel = Session.IsLoggedIn
-            ? $"{Truncate(GetUserData.UserData.name, 16)} ({ShortRole()})  ▾"
-            : "Аккаунт (Гость)  ▾";
-        float accW = Mathf.Clamp(MuseumUITheme.ButtonSmall.CalcSize(new GUIContent(profileLabel)).x + 28f, 156f, 270f);
-        Rect rAcc = new Rect(xRight - accW, 9f, accW, 36f);
-        xRight = rAcc.x - 10f;
+        // Переключатель профиля (ВК-формат)
+        string profileLabel = $"{Truncate(GetUserData.UserData.name, 16)} [{ShortRole()}]  ▾";
+        float accW = Mathf.Clamp(MuseumUITheme.ButtonSmall.CalcSize(new GUIContent(profileLabel)).x + 26f, 160f, 270f);
+        Rect rAcc = new Rect(xRight - accW, 8f, accW, 34f);
+        xRight = rAcc.x - 8f;
 
         GUIStyle accStyle = accountDropdownOpen ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall;
         if (GUI.Button(rAcc, profileLabel, accStyle))
@@ -838,44 +894,38 @@ public class MuseumAppUI : MonoBehaviour
                 }
             });
         }
+        dropdownRect = new Rect(Mathf.Min(rAcc.x, w - 320f), TopBarHeight + 4f, 310f, 10f);
 
-        // Позиционируем выпадающее меню ровно под кнопкой аккаунта
-        dropdownRect = new Rect(Mathf.Min(rAcc.x, w - 316f), TopBarHeight + 4f, 306f, 10f);
+        // Кнопка «Инструменты»
+        string toolsTxt = RoomEditor.Active ? "■ РЕДАКТОР: ВКЛ" : "⚙ ИНСТРУМЕНТЫ";
+        float toolsW = RoomEditor.Active ? 156f : 144f;
+        Rect rTools = new Rect(xRight - toolsW, 8f, toolsW, 34f);
+        xRight = rTools.x - 12f;
 
-        // Кнопка «Инструменты» (только для администратора и модератора)
-        if (Session.IsManager)
+        GUIStyle tStyle = RoomEditor.Active ? MuseumUITheme.PrimaryCtaButton : MuseumUITheme.ButtonSmall;
+        if (GUI.Button(rTools, toolsTxt, tStyle))
         {
-            string toolsTxt = RoomEditor.Active ? "⚙ Редактор (Вкл)" : "⚙ Инструменты";
-            float toolsW = RoomEditor.Active ? 156f : 144f;
-            Rect rTools = new Rect(xRight - toolsW, 9f, toolsW, 36f);
-            xRight = rTools.x - 12f;
-
-            GUIStyle tStyle = RoomEditor.Active ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall;
-            if (GUI.Button(rTools, toolsTxt, tStyle))
+            Defer(() =>
             {
-                Defer(() =>
-                {
-                    accountDropdownOpen = false;
-                    activeModal = ModalKind.None;
-                    RoomEditor.Instance?.OnToolsButtonClick();
-                });
-            }
+                accountDropdownOpen = false;
+                activeModal = ModalKind.None;
+                RoomEditor.Instance?.OnToolsButtonClick();
+            });
         }
 
-        // Левая группа: логотип + название + текущий зал (обрезается безопасно, никогда не наползает на правую часть)
+        // Левая часть: бейдж + название + текущий зал
         float leftMaxX = xRight - 10f;
-        Rect rLogo = new Rect(14f, 11f, 32f, 32f);
-        MuseumUITheme.DrawPillBadge(rLogo, "◈", new Color(0.32f, 0.20f, 0.08f, 1f), MuseumUITheme.GoldText);
+        Rect rTag = new Rect(14f, 11f, 52f, 28f);
+        MuseumUITheme.DrawPillBadge(rTag, Session.IsAdmin ? "ADM" : "MOD", MuseumUITheme.NasaRed, Color.white);
 
-        Rect rBrand = new Rect(54f, 0f, Mathf.Min(230f, Mathf.Max(80f, leftMaxX - 54f)), TopBarHeight);
-        GUI.Label(rBrand, "Виртуальный Музей", MuseumUITheme.BrandTitle);
+        Rect rBrand = new Rect(74f, 0f, Mathf.Min(210f, Mathf.Max(80f, leftMaxX - 74f)), TopBarHeight);
+        GUI.Label(rBrand, "ВИРТУАЛЬНЫЙ МУЗЕЙ", MuseumUITheme.BrandTitle);
 
         float chipX = 286f;
         if (leftMaxX - chipX > 140f)
         {
-            // Вертикальный разделитель
-            GUI.color = new Color(MuseumUITheme.BrassMid.r, MuseumUITheme.BrassMid.g, MuseumUITheme.BrassMid.b, 0.55f);
-            GUI.DrawTexture(new Rect(chipX - 12f, 12f, 1f, TopBarHeight - 24f), Texture2D.whiteTexture);
+            GUI.color = new Color(MuseumUITheme.InkBlack.r, MuseumUITheme.InkBlack.g, MuseumUITheme.InkBlack.b, 0.25f);
+            GUI.DrawTexture(new Rect(chipX - 10f, 13f, 1f, TopBarHeight - 26f), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
             string roomTitle = (roomLoader != null && roomLoader.Data != null && !string.IsNullOrEmpty(roomLoader.Data.title))
@@ -884,10 +934,10 @@ public class MuseumAppUI : MonoBehaviour
             if (!string.IsNullOrEmpty(roomTitle))
             {
                 bool isStart = roomLoader != null && string.Equals(roomLoader.CurrentRoomId, ContentStore.StartRoomId, StringComparison.OrdinalIgnoreCase);
-                string chipTxt = isStart ? $"Зал: {roomTitle}  ★" : $"Зал: {roomTitle}";
+                string chipTxt = isStart ? $"ЗАЛ: {roomTitle}  [★ СТАРТ]" : $"ЗАЛ: {roomTitle}";
                 float availW = leftMaxX - chipX;
                 if (Cursor.lockState == CursorLockMode.Locked && availW > 320f)
-                    chipTxt += "    ·    Esc — меню";
+                    chipTxt += "   //   ESC — КУРСОР · F10 — ПРОФИЛЬ";
                 GUI.Label(new Rect(chipX, 0f, availW, TopBarHeight), chipTxt, roomChipStyle);
             }
         }
@@ -898,58 +948,44 @@ public class MuseumAppUI : MonoBehaviour
     void DrawAccountDropdown(float w, float h)
     {
         IReadOnlyList<AccountManager.SavedProfile> saved = AccountManager.Profiles;
-        float rowH = 44f;
-        float headerH = Session.IsLoggedIn ? 88f : 42f;
-        float listH = saved.Count > 0 ? (24f + Mathf.Min(saved.Count, 5) * (rowH + 4f)) : 0f;
-        float footerH = 114f;
-        float totalH = Mathf.Min(h - TopBarHeight - 24f, headerH + listH + footerH + 16f);
+        float rowH = 38f;
+        float headerH = 88f;
+        float listH = saved.Count > 0 ? (26f + Mathf.Min(saved.Count, 5) * (rowH + 3f)) : 0f;
+        float footerH = 112f;
+        float totalH = Mathf.Min(h - TopBarHeight - 20f, headerH + listH + footerH + 14f);
 
-        dropdownRect = new Rect(Mathf.Clamp(dropdownRect.x, 12f, w - 318f), TopBarHeight + 4f, 306f, totalH);
+        dropdownRect = new Rect(Mathf.Clamp(dropdownRect.x, 12f, w - 322f), TopBarHeight + 4f, 310f, totalH);
 
-        // Закрытие при клике мимо выпадашки
         if (Event.current.type == EventType.MouseDown && Event.current.button == 0)
         {
             Vector2 mp = Event.current.mousePosition;
             if (!dropdownRect.Contains(mp) && mp.y > TopBarHeight)
-            {
                 Defer(() => accountDropdownOpen = false);
-            }
         }
 
-        MuseumUITheme.DrawWoodPanel(dropdownRect, 0.98f, false);
+        MuseumUITheme.DrawWoodPanel(dropdownRect, 0.99f, true);
+        GUILayout.BeginArea(new Rect(dropdownRect.x + 14f, dropdownRect.y + 12f, dropdownRect.width - 28f, dropdownRect.height - 24f));
 
-        GUILayout.BeginArea(new Rect(dropdownRect.x + 12f, dropdownRect.y + 10f, dropdownRect.width - 24f, dropdownRect.height - 20f));
-
-        if (Session.IsLoggedIn)
-        {
-            User u = GetUserData.UserData;
-            GUILayout.Label($"{u.name}  ({Session.RoleLabel})", MuseumUITheme.HeaderBrass);
-            GUILayout.Label(u.email, dropdownEmailStyle);
-            GUILayout.Space(6f);
-            if (GUILayout.Button(Session.IsAdmin ? "Открыть кабинет администратора" : "Открыть кабинет модератора", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
-            {
-                Defer(() => OpenModal(Session.IsAdmin ? ModalKind.AdminCabinet : ModalKind.ModerCabinet));
-            }
-        }
-        else
-        {
-            GUILayout.Label("ТЕКУЩИЙ РЕЖИМ: ГОСТЬ", MuseumUITheme.HeaderBrass);
-        }
+        User u = GetUserData.UserData;
+        GUILayout.Label($"{u.name}  //  {Session.RoleLabel.ToUpperInvariant()}", MuseumUITheme.HeaderBrass);
+        GUILayout.Label(u.email, dropdownEmailStyle);
+        GUILayout.Space(6f);
+        if (GUILayout.Button(Session.IsAdmin ? "КАБИНЕТ АДМИНИСТРАТОРА" : "КАБИНЕТ МОДЕРАТОРА", MuseumUITheme.ButtonTabActive, GUILayout.Height(32f)))
+            Defer(() => OpenModal(Session.IsAdmin ? ModalKind.AdminCabinet : ModalKind.ModerCabinet));
 
         if (saved.Count > 0)
         {
             GUILayout.Space(8f);
-            GUILayout.Label("БЫСТРОЕ ПЕРЕКЛЮЧЕНИЕ (ВК-ПРОФИЛИ)", MuseumUITheme.HeaderBrass);
+            GUILayout.Label("БЫСТРАЯ СМЕНА ПРОФИЛЯ", MuseumUITheme.HeaderBrass);
             GUILayout.Space(2f);
 
             int shown = Mathf.Min(saved.Count, 5);
             for (int i = 0; i < shown; i++)
             {
                 AccountManager.SavedProfile p = saved[i];
-                bool isCurrent = Session.IsLoggedIn &&
-                    string.Equals(GetUserData.UserData.email, p.email, StringComparison.OrdinalIgnoreCase);
-                string badge = string.Equals(p.status, "admin", StringComparison.OrdinalIgnoreCase) ? "Админ" : "Модер";
-                string label = (isCurrent ? "✓ " : "● ") + Truncate(p.name, 14) + " [" + badge + "]";
+                bool isCurrent = string.Equals(u.email, p.email, StringComparison.OrdinalIgnoreCase);
+                string badge = string.Equals(p.status, "admin", StringComparison.OrdinalIgnoreCase) ? "ADM" : "MOD";
+                string label = (isCurrent ? "✓ " : "▸ ") + Truncate(p.name, 14) + $" [{badge}]";
 
                 GUILayout.BeginHorizontal();
                 GUIStyle st = isCurrent ? MuseumUITheme.ButtonFilterActive : dropdownItemStyle;
@@ -969,16 +1005,15 @@ public class MuseumAppUI : MonoBehaviour
         }
 
         GUILayout.Space(8f);
-        if (GUILayout.Button("+ Добавить / Войти в аккаунт", MuseumUITheme.ButtonBronze, GUILayout.Height(34f)))
+        if (GUILayout.Button("+ ДОБАВИТЬ АККАУНТ", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
             Defer(() => OpenModal(ModalKind.Login));
 
         GUILayout.Space(4f);
         GUILayout.BeginHorizontal();
-        GUI.enabled = Session.IsLoggedIn;
-        if (GUILayout.Button("Режим гостя", MuseumUITheme.ButtonSmall, GUILayout.Height(30f)))
+        if (GUILayout.Button("РЕЖИМ ГОСТЯ", MuseumUITheme.ButtonSmall, GUILayout.Height(30f)))
             Defer(SwitchToGuest);
-        GUI.enabled = true;
-        if (GUILayout.Button("Сервер...", MuseumUITheme.ButtonSmall, GUILayout.Height(30f)))
+        GUILayout.Space(4f);
+        if (GUILayout.Button("СЕРВЕР...", MuseumUITheme.ButtonSmall, GUILayout.Height(30f)))
             Defer(() => OpenModal(ModalKind.ServerSettings));
         GUILayout.EndHorizontal();
 
@@ -989,13 +1024,14 @@ public class MuseumAppUI : MonoBehaviour
 
     void DrawActiveModal(float w, float h)
     {
-        // Затемнение фона под модальным окном
-        GUI.color = new Color(0.04f, 0.025f, 0.015f, 0.58f);
-        GUI.DrawTexture(new Rect(0f, TopBarHeight, w, h - TopBarHeight), Texture2D.whiteTexture);
+        float topOffset = IsTopBarVisible ? TopBarHeight : 0f;
+        GUI.color = new Color(0.06f, 0.07f, 0.09f, 0.48f);
+        GUI.DrawTexture(new Rect(0f, topOffset, w, h - topOffset), Texture2D.whiteTexture);
         GUI.color = Color.white;
 
         switch (activeModal)
         {
+            case ModalKind.PauseMenu: DrawPauseMenuModal(w, h); break;
             case ModalKind.Login: DrawLoginModal(w, h); break;
             case ModalKind.Register: DrawRegisterModal(w, h); break;
             case ModalKind.Forgot: DrawForgotModal(w, h); break;
@@ -1008,41 +1044,111 @@ public class MuseumAppUI : MonoBehaviour
 
     Rect BeginCenteredModal(float w, float h, float desiredW, float desiredH, string title)
     {
+        float topOffset = IsTopBarVisible ? TopBarHeight : 0f;
         float mw = Mathf.Min(desiredW, w - 32f);
-        float mh = Mathf.Min(desiredH, h - TopBarHeight - 32f);
-        modalRect = new Rect((w - mw) * 0.5f, TopBarHeight + (h - TopBarHeight - mh) * 0.5f, mw, mh);
+        float mh = Mathf.Min(desiredH, h - topOffset - 32f);
+        modalRect = new Rect((w - mw) * 0.5f, topOffset + (h - topOffset - mh) * 0.5f, mw, mh);
 
-        MuseumUITheme.DrawWoodPanel(modalRect, 0.98f, true);
+        MuseumUITheme.DrawWoodPanel(modalRect, 0.99f, false);
 
-        // Заголовок + кнопка закрыть
-        Rect header = new Rect(modalRect.x + 18f, modalRect.y + 12f, modalRect.width - 68f, 34f);
-        GUI.Label(header, title, MuseumUITheme.TitleGold);
+        // Тёмная редакционная шапка модального окна с красной полоской NASA слева
+        float hdrH = 46f;
+        Rect hdrBar = new Rect(modalRect.x + 2f, modalRect.y + 2f, modalRect.width - 4f, hdrH);
+        GUI.color = MuseumUITheme.InkBlack;
+        GUI.DrawTexture(hdrBar, Texture2D.whiteTexture);
+        GUI.color = MuseumUITheme.NasaRed;
+        GUI.DrawTexture(new Rect(hdrBar.x, hdrBar.y, 6f, hdrBar.height), Texture2D.whiteTexture);
+        GUI.color = Color.white;
 
-        Rect closeBtn = new Rect(modalRect.xMax - 46f, modalRect.y + 12f, 32f, 32f);
-        if (GUI.Button(closeBtn, "✕", MuseumUITheme.ButtonSmall))
-            Defer(CloseModal);
+        GUI.Label(new Rect(hdrBar.x + 18f, hdrBar.y, hdrBar.width - 66f, hdrBar.height), title, darkTitleStyle);
 
-        MuseumUITheme.DrawDivider(new Rect(modalRect.x + 18f, modalRect.y + 50f, modalRect.width - 36f, 2f));
-        return new Rect(modalRect.x + 22f, modalRect.y + 60f, modalRect.width - 44f, modalRect.height - 76f);
+        Rect closeBtn = new Rect(modalRect.xMax - 40f, modalRect.y + 9f, 30f, 30f);
+        if (GUI.Button(closeBtn, "✕", MuseumUITheme.ButtonDanger))
+            Defer(() => CloseModal(!Session.IsManager));
+
+        return new Rect(modalRect.x + 22f, modalRect.y + hdrH + 14f, modalRect.width - 44f, modalRect.height - hdrH - 28f);
     }
 
-    // --- 1. Вход ---
+    // --- 0. Компактное меню паузы для гостя (по Esc) ---
+
+    void DrawPauseMenuModal(float w, float h)
+    {
+        string roomTitle = (roomLoader != null && roomLoader.Data != null && !string.IsNullOrEmpty(roomLoader.Data.title))
+            ? roomLoader.Data.title : "Музей";
+        Rect inner = BeginCenteredModal(w, h, 390f, 340f, "ВИРТУАЛЬНЫЙ МУЗЕЙ // ПАУЗА");
+        GUILayout.BeginArea(inner);
+
+        GUILayout.Label($"ТЕКУЩИЙ ЗАЛ: {roomTitle.ToUpperInvariant()}", MuseumUITheme.HeaderBrass);
+        GUILayout.Space(12f);
+
+        if (GUILayout.Button("ПРОДОЛЖИТЬ ОСМОТР (ESC)", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(40f)))
+            Defer(() => CloseModal(true));
+        GUILayout.Space(8f);
+
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("ПОЛНЫЙ ЭКРАН / ОКНО", MuseumUITheme.ButtonSmall, GUILayout.Height(36f)))
+            Defer(WindowControlButtons.ToggleFullscreen);
+        GUILayout.Space(6f);
+        if (GUILayout.Button("СВЕРНУТЬ", MuseumUITheme.ButtonSmall, GUILayout.Width(104f), GUILayout.Height(36f)))
+            Defer(WindowControlButtons.MinimizeWindow);
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(8f);
+        if (GUILayout.Button("ВХОД ДЛЯ ПЕРСОНАЛА (F10)", MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
+            Defer(() => OpenModal(ModalKind.Login));
+
+        GUILayout.FlexibleSpace();
+        if (GUILayout.Button("ВЫЙТИ ИЗ МУЗЕЯ", MuseumUITheme.ButtonDanger, GUILayout.Height(36f)))
+            Defer(WindowControlButtons.QuitApplication);
+
+        GUILayout.EndArea();
+    }
+
+    // --- 1. Вход + быстрые ВК-профили (по F10/F8) ---
 
     void DrawLoginModal(float w, float h)
     {
-        Rect inner = BeginCenteredModal(w, h, 450f, 370f, "ВХОД В АККАУНТ");
+        IReadOnlyList<AccountManager.SavedProfile> saved = AccountManager.Profiles;
+        float savedBlockH = saved.Count > 0 ? (34f + Mathf.Min(saved.Count, 3) * 38f) : 0f;
+        Rect inner = BeginCenteredModal(w, h, 460f, 390f + savedBlockH, "ДОСТУП ПЕРСОНАЛА // ВХОД");
         GUILayout.BeginArea(inner);
 
-        GUILayout.Label("Электронная почта", MuseumUITheme.HeaderBrass);
-        loginEmail = GUILayout.TextField(loginEmail, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(38f));
-        GUILayout.Space(10f);
+        if (saved.Count > 0)
+        {
+            GUILayout.Label("БЫСТРЫЙ ВХОД (СОХРАНЁННЫЕ ПРОФИЛИ)", MuseumUITheme.HeaderBrass);
+            GUILayout.Space(4f);
+            int shown = Mathf.Min(saved.Count, 3);
+            for (int i = 0; i < shown; i++)
+            {
+                AccountManager.SavedProfile p = saved[i];
+                string roleTag = string.Equals(p.status, "admin", StringComparison.OrdinalIgnoreCase) ? "АДМИН" : "МОДЕР";
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button($"▸  {p.name}  [{roleTag}]  —  {p.email}", dropdownItemStyle, GUILayout.Height(34f), GUILayout.ExpandWidth(true)))
+                {
+                    AccountManager.SavedProfile captured = p;
+                    Defer(() => _ = SwitchProfileAsync(captured));
+                }
+                if (GUILayout.Button("×", MuseumUITheme.ButtonSmall, GUILayout.Width(28f), GUILayout.Height(34f)))
+                {
+                    string rem = p.email;
+                    Defer(() => AccountManager.RemoveProfile(rem));
+                }
+                GUILayout.EndHorizontal();
+                GUILayout.Space(2f);
+            }
+            GUILayout.Space(10f);
+        }
 
-        GUILayout.Label("Пароль", MuseumUITheme.HeaderBrass);
+        GUILayout.Label("ЭЛЕКТРОННАЯ ПОЧТА", MuseumUITheme.HeaderBrass);
+        loginEmail = GUILayout.TextField(loginEmail, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
+        GUILayout.Space(8f);
+
+        GUILayout.Label("ПАРОЛЬ", MuseumUITheme.HeaderBrass);
         GUILayout.BeginHorizontal();
         loginPass = loginShowPass
-            ? GUILayout.TextField(loginPass, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(38f))
-            : GUILayout.PasswordField(loginPass, '•', 100, MuseumUITheme.TextFieldDark, GUILayout.Height(38f));
-        if (GUILayout.Button(loginShowPass ? "Скрыть" : "Показать", MuseumUITheme.ButtonSmall, GUILayout.Width(82f), GUILayout.Height(38f)))
+            ? GUILayout.TextField(loginPass, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f))
+            : GUILayout.PasswordField(loginPass, '•', 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
+        if (GUILayout.Button(loginShowPass ? "СКРЫТЬ" : "ПОКАЗАТЬ", MuseumUITheme.ButtonSmall, GUILayout.Width(86f), GUILayout.Height(36f)))
             loginShowPass = !loginShowPass;
         GUILayout.EndHorizontal();
 
@@ -1052,23 +1158,26 @@ public class MuseumAppUI : MonoBehaviour
             GUILayout.Label(loginErr, MuseumUITheme.ErrorLabel);
         }
 
-        GUILayout.Space(16f);
+        GUILayout.Space(14f);
         GUI.enabled = !authBusy;
-        if (GUILayout.Button(authBusy ? "Вход..." : "Войти", MuseumUITheme.ButtonTabActive, GUILayout.Height(42f)))
+        if (GUILayout.Button(authBusy ? "ПРОВЕРКА..." : "ВОЙТИ В СИСТЕМУ", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(40f)))
             Defer(() => _ = SubmitLoginAsync());
         GUI.enabled = true;
 
-        GUILayout.Space(10f);
-        GUILayout.BeginHorizontal();
-        if (GUILayout.Button("Регистрация", MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
-            Defer(() => OpenModal(ModalKind.Register));
         GUILayout.Space(8f);
-        if (GUILayout.Button("Забыли пароль?", MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("РЕГИСТРАЦИЯ", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
+            Defer(() => OpenModal(ModalKind.Register));
+        GUILayout.Space(6f);
+        if (GUILayout.Button("ЗАБЫЛИ ПАРОЛЬ?", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
             Defer(() => OpenModal(ModalKind.Forgot));
+        GUILayout.Space(6f);
+        if (GUILayout.Button("СЕРВЕР", MuseumUITheme.ButtonSmall, GUILayout.Width(76f), GUILayout.Height(32f)))
+            Defer(() => OpenModal(ModalKind.ServerSettings));
         GUILayout.EndHorizontal();
 
-        GUILayout.Space(8f);
-        GUILayout.Label("Сервер: " + AppConfig.URL, dropdownEmailStyle);
+        GUILayout.Space(6f);
+        GUILayout.Label("ENDPOINT: " + AppConfig.URL, dropdownEmailStyle);
 
         GUILayout.EndArea();
 
@@ -1084,33 +1193,33 @@ public class MuseumAppUI : MonoBehaviour
 
     void DrawRegisterModal(float w, float h)
     {
-        Rect inner = BeginCenteredModal(w, h, 470f, 470f, "РЕГИСТРАЦИЯ");
+        Rect inner = BeginCenteredModal(w, h, 470f, 470f, "РЕГИСТРАЦИЯ СОТРУДНИКА");
         GUILayout.BeginArea(inner);
 
-        GUILayout.Label("Имя / ФИО", MuseumUITheme.HeaderBrass);
+        GUILayout.Label("ИМЯ / ФИО", MuseumUITheme.HeaderBrass);
         regName = GUILayout.TextField(regName, 80, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
         GUILayout.Space(8f);
 
-        GUILayout.Label("Электронная почта", MuseumUITheme.HeaderBrass);
+        GUILayout.Label("ЭЛЕКТРОННАЯ ПОЧТА", MuseumUITheme.HeaderBrass);
         regEmail = GUILayout.TextField(regEmail, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
         GUILayout.Space(8f);
 
-        GUILayout.Label("Пароль", MuseumUITheme.HeaderBrass);
+        GUILayout.Label("ПАРОЛЬ", MuseumUITheme.HeaderBrass);
         GUILayout.BeginHorizontal();
         regPass = regShowPass
             ? GUILayout.TextField(regPass, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f))
             : GUILayout.PasswordField(regPass, '•', 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
-        if (GUILayout.Button(regShowPass ? "Скрыть" : "Показать", MuseumUITheme.ButtonSmall, GUILayout.Width(82f), GUILayout.Height(36f)))
+        if (GUILayout.Button(regShowPass ? "СКРЫТЬ" : "ПОКАЗАТЬ", MuseumUITheme.ButtonSmall, GUILayout.Width(86f), GUILayout.Height(36f)))
             regShowPass = !regShowPass;
         GUILayout.EndHorizontal();
         GUILayout.Space(10f);
 
-        GUILayout.Label("Запрашиваемая роль", MuseumUITheme.HeaderBrass);
+        GUILayout.Label("ЗАПРАШИВАЕМАЯ РОЛЬ", MuseumUITheme.HeaderBrass);
         GUILayout.BeginHorizontal();
-        if (GUILayout.Button("Модератор", !regAsAdmin ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
+        if (GUILayout.Button("МОДЕРАТОР", !regAsAdmin ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
             regAsAdmin = false;
         GUILayout.Space(6f);
-        if (GUILayout.Button("Администратор", regAsAdmin ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
+        if (GUILayout.Button("АДМИНИСТРАТОР", regAsAdmin ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
             regAsAdmin = true;
         GUILayout.EndHorizontal();
 
@@ -1122,12 +1231,12 @@ public class MuseumAppUI : MonoBehaviour
 
         GUILayout.Space(14f);
         GUI.enabled = !authBusy;
-        if (GUILayout.Button(authBusy ? "Отправка..." : "Зарегистрироваться", MuseumUITheme.ButtonTabActive, GUILayout.Height(42f)))
+        if (GUILayout.Button(authBusy ? "ОТПРАВКА..." : "ЗАРЕГИСТРИРОВАТЬСЯ", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(40f)))
             Defer(() => _ = SubmitRegisterAsync());
         GUI.enabled = true;
 
         GUILayout.Space(8f);
-        if (GUILayout.Button("Уже есть аккаунт — Войти", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
+        if (GUILayout.Button("НАЗАД КО ВХОДУ", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
             Defer(() => OpenModal(ModalKind.Login));
 
         GUILayout.EndArea();
@@ -1140,16 +1249,16 @@ public class MuseumAppUI : MonoBehaviour
         Rect inner = BeginCenteredModal(w, h, 450f, 360f, "СБРОС ПАРОЛЯ");
         GUILayout.BeginArea(inner);
 
-        GUILayout.Label("Электронная почта аккаунта", MuseumUITheme.HeaderBrass);
-        forgotEmail = GUILayout.TextField(forgotEmail, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(38f));
+        GUILayout.Label("ЭЛЕКТРОННАЯ ПОЧТА", MuseumUITheme.HeaderBrass);
+        forgotEmail = GUILayout.TextField(forgotEmail, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
         GUILayout.Space(10f);
 
-        GUILayout.Label("Новый пароль", MuseumUITheme.HeaderBrass);
+        GUILayout.Label("НОВЫЙ ПАРОЛЬ", MuseumUITheme.HeaderBrass);
         GUILayout.BeginHorizontal();
         forgotPass = forgotShowPass
-            ? GUILayout.TextField(forgotPass, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(38f))
-            : GUILayout.PasswordField(forgotPass, '•', 100, MuseumUITheme.TextFieldDark, GUILayout.Height(38f));
-        if (GUILayout.Button(forgotShowPass ? "Скрыть" : "Показать", MuseumUITheme.ButtonSmall, GUILayout.Width(82f), GUILayout.Height(38f)))
+            ? GUILayout.TextField(forgotPass, 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f))
+            : GUILayout.PasswordField(forgotPass, '•', 100, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
+        if (GUILayout.Button(forgotShowPass ? "СКРЫТЬ" : "ПОКАЗАТЬ", MuseumUITheme.ButtonSmall, GUILayout.Width(86f), GUILayout.Height(36f)))
             forgotShowPass = !forgotShowPass;
         GUILayout.EndHorizontal();
 
@@ -1159,14 +1268,14 @@ public class MuseumAppUI : MonoBehaviour
             GUILayout.Label(forgotErr, MuseumUITheme.ErrorLabel);
         }
 
-        GUILayout.Space(16f);
+        GUILayout.Space(14f);
         GUI.enabled = !authBusy;
-        if (GUILayout.Button(authBusy ? "Отправка..." : "Отправить код подтверждения", MuseumUITheme.ButtonTabActive, GUILayout.Height(40f)))
+        if (GUILayout.Button(authBusy ? "ОТПРАВКА..." : "ОТПРАВИТЬ КОД ПОДТВЕРЖДЕНИЯ", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(40f)))
             Defer(() => _ = SubmitForgotAsync());
         GUI.enabled = true;
 
         GUILayout.Space(8f);
-        if (GUILayout.Button("Назад ко входу", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
+        if (GUILayout.Button("НАЗАД КО ВХОДУ", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
             Defer(() => OpenModal(ModalKind.Login));
 
         GUILayout.EndArea();
@@ -1181,7 +1290,7 @@ public class MuseumAppUI : MonoBehaviour
 
         GUILayout.Label("Введите код подтверждения, отправленный на вашу почту:", MuseumUITheme.SmallCream);
         GUILayout.Space(8f);
-        codeInput = GUILayout.TextField(codeInput, 12, MuseumUITheme.TextFieldDark, GUILayout.Height(40f));
+        codeInput = GUILayout.TextField(codeInput, 12, MuseumUITheme.TextFieldDark, GUILayout.Height(38f));
 
         if (!string.IsNullOrEmpty(codeErr))
         {
@@ -1194,25 +1303,25 @@ public class MuseumAppUI : MonoBehaviour
         {
             TimeSpan left = codeTimerEnd - DateTimeOffset.UtcNow;
             if (left < TimeSpan.Zero) left = TimeSpan.Zero;
-            GUILayout.Label($"Повторная отправка доступна через {(int)left.TotalMinutes:D2}:{left.Seconds:D2}", MuseumUITheme.SmallCream);
+            GUILayout.Label($"Повторная отправка через {(int)left.TotalMinutes:D2}:{left.Seconds:D2}", MuseumUITheme.SmallCream);
         }
         else
         {
             GUI.enabled = !authBusy;
-            if (GUILayout.Button("Отправить код повторно", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
+            if (GUILayout.Button("ОТПРАВИТЬ КОД ПОВТОРНО", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
                 Defer(() => _ = ResendCodeAsync());
             GUI.enabled = true;
         }
 
         GUILayout.Space(14f);
         GUI.enabled = !authBusy;
-        if (GUILayout.Button(authBusy ? "Проверка..." : "Подтвердить", MuseumUITheme.ButtonTabActive, GUILayout.Height(40f)))
+        if (GUILayout.Button(authBusy ? "ПРОВЕРКА..." : "ПОДТВЕРДИТЬ", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(40f)))
             Defer(() => _ = SubmitCodeAsync());
         GUI.enabled = true;
 
         GUILayout.Space(6f);
-        if (GUILayout.Button("Отмена", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
-            Defer(CloseModal);
+        if (GUILayout.Button("ОТМЕНА", MuseumUITheme.ButtonSmall, GUILayout.Height(32f)))
+            Defer(() => CloseModal(false));
 
         GUILayout.EndArea();
     }
@@ -1223,12 +1332,11 @@ public class MuseumAppUI : MonoBehaviour
     {
         float mw = Mathf.Clamp(w * 0.66f, 640f, 880f);
         float mh = Mathf.Clamp(h * 0.74f, 460f, 660f);
-        Rect inner = BeginCenteredModal(w, h, mw, mh, "ЛИЧНЫЙ КАБИНЕТ МОДЕРАТОРА");
+        Rect inner = BeginCenteredModal(w, h, mw, mh, "КАБИНЕТ МОДЕРАТОРА // КЛЮЧИ ДОСТУПА");
 
         GUILayout.BeginArea(inner);
         GUILayout.BeginHorizontal();
 
-        // Левая колонка — профиль
         GUILayout.BeginVertical(GUILayout.Width(240f));
         User u = GetUserData.UserData;
         GUILayout.Label("ПРОФИЛЬ", MuseumUITheme.HeaderBrass);
@@ -1238,19 +1346,18 @@ public class MuseumAppUI : MonoBehaviour
         GUILayout.Label("Роль: Модератор", MuseumUITheme.SmallCream);
         GUILayout.Space(14f);
 
-        if (GUILayout.Button("Запросить права админа", MuseumUITheme.ButtonSmall, GUILayout.Height(36f)))
+        if (GUILayout.Button("ЗАПРОСИТЬ ПРАВА АДМИНА", MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
             Defer(() => _ = SendModerAdminUpgradeAsync());
         GUILayout.Space(6f);
-        if (GUILayout.Button("Обновить ключи", MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
+        if (GUILayout.Button("ОБНОВИТЬ КЛЮЧИ", MuseumUITheme.ButtonSmall, GUILayout.Height(34f)))
             Defer(() => _ = LoadModerCabinetAsync());
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button("Выйти в гостя", MuseumUITheme.ButtonDanger, GUILayout.Height(36f)))
+        if (GUILayout.Button("ВЫЙТИ В ГОСТЯ", MuseumUITheme.ButtonDanger, GUILayout.Height(36f)))
             Defer(SwitchToGuest);
         GUILayout.EndVertical();
 
         GUILayout.Space(18f);
 
-        // Правая колонка — ключи доступа
         GUILayout.BeginVertical();
         GUILayout.Label("КЛЮЧИ ДОСТУПА К КОМНАТАМ", MuseumUITheme.HeaderBrass);
         GUILayout.Label("Зелёным отмечены выданные ключи. Выберите нужные и отправьте заявку администратору.", MuseumUITheme.SmallCream);
@@ -1271,9 +1378,10 @@ public class MuseumAppUI : MonoBehaviour
 
                 if (has)
                 {
-                    GUI.color = MuseumUITheme.AccentOk;
-                    GUILayout.Label("✓  " + disp + "   [Выдан]", MuseumUITheme.BodyCream);
-                    GUI.color = Color.white;
+                    Color prev = GUI.contentColor;
+                    GUI.contentColor = MuseumUITheme.AccentOk;
+                    GUILayout.Label("✓  " + disp + "   [ВЫДАН]", MuseumUITheme.BodyCream);
+                    GUI.contentColor = prev;
                 }
                 else
                 {
@@ -1297,9 +1405,9 @@ public class MuseumAppUI : MonoBehaviour
         GUILayout.Space(8f);
         GUI.enabled = moderSelectedToRequest.Count > 0;
         string sendLabel = moderSelectedToRequest.Count > 0
-            ? $"Отправить заявку на ключи ({moderSelectedToRequest.Count})"
-            : "Выберите ключи для запроса";
-        if (GUILayout.Button(sendLabel, MuseumUITheme.ButtonTabActive, GUILayout.Height(40f)))
+            ? $"ОТПРАВИТЬ ЗАЯВКУ ({moderSelectedToRequest.Count})"
+            : "ВЫБЕРИТЕ КЛЮЧИ ДЛЯ ЗАПРОСА";
+        if (GUILayout.Button(sendLabel, MuseumUITheme.PrimaryCtaButton, GUILayout.Height(40f)))
             Defer(() => _ = SendModerKeyRequestAsync());
         GUI.enabled = true;
 
@@ -1314,19 +1422,18 @@ public class MuseumAppUI : MonoBehaviour
     {
         float mw = Mathf.Clamp(w * 0.78f, 760f, 1100f);
         float mh = Mathf.Clamp(h * 0.80f, 500f, 740f);
-        Rect inner = BeginCenteredModal(w, h, mw, mh, "ЛИЧНЫЙ КАБИНЕТ АДМИНИСТРАТОРА");
+        Rect inner = BeginCenteredModal(w, h, mw, mh, "КАБИНЕТ АДМИНИСТРАТОРА // УПРАВЛЕНИЕ");
 
         GUILayout.BeginArea(inner);
 
-        // Вкладки админ-кабинета
         GUILayout.BeginHorizontal();
-        AdminTabButton($"Модераторы и ключи ({adminModers.Length})", AdminTab.Moderators);
+        AdminTabButton($"МОДЕРАТОРЫ ({adminModers.Length})", AdminTab.Moderators);
         GUILayout.Space(6f);
-        AdminTabButton(adminMail.Length > 0 ? $"Заявки / Почта ({adminMail.Length})" : "Заявки / Почта", AdminTab.Mail);
+        AdminTabButton(adminMail.Length > 0 ? $"ЗАЯВКИ ({adminMail.Length})" : "ЗАЯВКИ", AdminTab.Mail);
         GUILayout.Space(6f);
-        AdminTabButton("Настройки музея и сервера", AdminTab.MuseumSettings);
+        AdminTabButton("СТАРТОВЫЙ ЗАЛ И СЕРВЕР", AdminTab.MuseumSettings);
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button("Обновить", MuseumUITheme.ButtonSmall, GUILayout.Width(96f), GUILayout.Height(34f)))
+        if (GUILayout.Button("ОБНОВИТЬ", MuseumUITheme.ButtonSmall, GUILayout.Width(96f), GUILayout.Height(34f)))
             Defer(() => _ = LoadAdminCabinetAsync());
         GUILayout.EndHorizontal();
 
@@ -1355,7 +1462,6 @@ public class MuseumAppUI : MonoBehaviour
     {
         GUILayout.BeginHorizontal();
 
-        // Левая колонка: список модераторов
         GUILayout.BeginVertical(GUILayout.Width(240f));
         GUILayout.Label("МОДЕРАТОРЫ", MuseumUITheme.HeaderBrass);
         GUILayout.Space(4f);
@@ -1385,19 +1491,18 @@ public class MuseumAppUI : MonoBehaviour
 
         GUILayout.Space(14f);
 
-        // Центральная колонка: ключи выбранного модератора
         GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
         if (selectedModerIdx >= 0 && selectedModerIdx < adminModers.Length)
         {
             ModerInfoForAdmin m = adminModers[selectedModerIdx];
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical();
-            GUILayout.Label(m.name, MuseumUITheme.TitleGold);
+            GUILayout.Label(m.name.ToUpperInvariant(), MuseumUITheme.TitleGold);
             GUILayout.Label(m.email, dropdownEmailStyle);
             GUILayout.EndVertical();
             GUILayout.FlexibleSpace();
             GUIStyle banSt = m.is_blocked ? MuseumUITheme.ButtonBronze : MuseumUITheme.ButtonDanger;
-            if (GUILayout.Button(m.is_blocked ? "Разбанить" : "Забанить", banSt, GUILayout.Width(120f), GUILayout.Height(36f)))
+            if (GUILayout.Button(m.is_blocked ? "РАЗБАНИТЬ" : "ЗАБАНИТЬ", banSt, GUILayout.Width(120f), GUILayout.Height(36f)))
                 Defer(() => _ = ToggleModerBanAsync());
             GUILayout.EndHorizontal();
 
@@ -1424,7 +1529,7 @@ public class MuseumAppUI : MonoBehaviour
 
             GUILayout.Space(8f);
             GUI.enabled = ModerKeysDirty();
-            if (GUILayout.Button("Сохранить изменения ключей", MuseumUITheme.ButtonTabActive, GUILayout.Height(40f)))
+            if (GUILayout.Button("СОХРАНИТЬ ИЗМЕНЕНИЯ КЛЮЧЕЙ", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(40f)))
                 Defer(() => _ = SaveModerKeysAsync());
             GUI.enabled = true;
         }
@@ -1436,7 +1541,6 @@ public class MuseumAppUI : MonoBehaviour
 
         GUILayout.Space(14f);
 
-        // Правая колонка: карточка администратора
         GUILayout.BeginVertical(GUILayout.Width(210f));
         User u = GetUserData.UserData;
         GUILayout.Label("АДМИНИСТРАТОР", MuseumUITheme.HeaderBrass);
@@ -1444,10 +1548,10 @@ public class MuseumAppUI : MonoBehaviour
         GUILayout.Label(u != null ? u.name : "", MuseumUITheme.BodyCream);
         GUILayout.Label(u != null ? u.email : "", dropdownEmailStyle);
         GUILayout.Space(12f);
-        GUILayout.Label("Стартовый зал:", MuseumUITheme.HeaderBrass);
-        GUILayout.Label(ContentStore.StartRoomId, MuseumUITheme.SmallCream);
+        GUILayout.Label("СТАРТОВЫЙ ЗАЛ", MuseumUITheme.HeaderBrass);
+        GUILayout.Label(ContentStore.StartRoomId, MuseumUITheme.BodyCream);
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button("Выйти в гостя", MuseumUITheme.ButtonDanger, GUILayout.Height(36f)))
+        if (GUILayout.Button("ВЫЙТИ В ГОСТЯ", MuseumUITheme.ButtonDanger, GUILayout.Height(36f)))
             Defer(SwitchToGuest);
         GUILayout.EndVertical();
 
@@ -1489,8 +1593,8 @@ public class MuseumAppUI : MonoBehaviour
         if (selectedMailIdx >= 0 && selectedMailIdx < adminMail.Length)
         {
             MessageData msg = adminMail[selectedMailIdx];
-            GUILayout.Label($"От: {msg.name} ({msg.email})", MuseumUITheme.TitleGold);
-            GUILayout.Label($"Тип: {msg.type}   ·   {msg.created_at.ToLocalTime():dd.MM.yyyy HH:mm}", dropdownEmailStyle);
+            GUILayout.Label($"{msg.name} ({msg.email})", MuseumUITheme.TitleGold);
+            GUILayout.Label($"ТИП: {msg.type}  //  {msg.created_at.ToLocalTime():dd.MM.yyyy HH:mm}", dropdownEmailStyle);
             GUILayout.Space(10f);
             if (!string.IsNullOrEmpty(msg.message))
                 GUILayout.Label(msg.message, MuseumUITheme.BodyCream);
@@ -1498,17 +1602,17 @@ public class MuseumAppUI : MonoBehaviour
             if (msg.need_permissions != null && msg.need_permissions.Length > 0)
             {
                 GUILayout.Space(8f);
-                GUILayout.Label("Запрошенные ключи:", MuseumUITheme.HeaderBrass);
+                GUILayout.Label("ЗАПРОШЕННЫЕ КЛЮЧИ", MuseumUITheme.HeaderBrass);
                 foreach (string k in msg.need_permissions)
-                    GUILayout.Label("  • " + Session.FormatKeyDisplayName(k), MuseumUITheme.SmallCream);
+                    GUILayout.Label("  • " + Session.FormatKeyDisplayName(k), MuseumUITheme.BodyCream);
             }
 
             GUILayout.FlexibleSpace();
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("✓ Одобрить", MuseumUITheme.ButtonTabActive, GUILayout.Height(40f)))
+            if (GUILayout.Button("✓ ОДОБРИТЬ", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(40f)))
                 Defer(() => _ = HandleMailDecisionAsync(true));
             GUILayout.Space(10f);
-            if (GUILayout.Button("✕ Отклонить", MuseumUITheme.ButtonDanger, GUILayout.Height(40f)))
+            if (GUILayout.Button("✕ ОТКЛОНИТЬ", MuseumUITheme.ButtonDanger, GUILayout.Height(40f)))
                 Defer(() => _ = HandleMailDecisionAsync(false));
             GUILayout.EndHorizontal();
         }
@@ -1525,10 +1629,9 @@ public class MuseumAppUI : MonoBehaviour
     {
         GUILayout.BeginHorizontal();
 
-        // Левая половина — выбор стартовой комнаты («Главный холл»)
         GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
         GUILayout.Label("СТАРТОВАЯ КОМНАТА МУЗЕЯ («ГЛАВНЫЙ ХОЛЛ»)", MuseumUITheme.HeaderBrass);
-        GUILayout.Label("Любую комнату можно назначить стартовой: в неё попадают все посетители при входе, и она защищена от удаления.", MuseumUITheme.SmallCream);
+        GUILayout.Label("Любую комнату можно назначить стартовой — в неё попадают все посетители при запуске (кнопка также доступна в «Инструменты → Комнаты»).", MuseumUITheme.SmallCream);
         GUILayout.Space(8f);
 
         adminRoomsScroll = GUILayout.BeginScrollView(adminRoomsScroll, GUILayout.ExpandHeight(true));
@@ -1536,12 +1639,13 @@ public class MuseumAppUI : MonoBehaviour
         {
             bool isStart = string.Equals(r.id, ContentStore.StartRoomId, StringComparison.OrdinalIgnoreCase);
             GUILayout.BeginHorizontal();
-            GUI.color = isStart ? MuseumUITheme.GoldText : MuseumUITheme.CreamText;
+            Color prev = GUI.contentColor;
+            GUI.contentColor = isStart ? MuseumUITheme.NasaRed : MuseumUITheme.InkBlack;
             GUILayout.Label((isStart ? "★  " : "    ") + r.title + $"  [{r.id}]", MuseumUITheme.BodyCream, GUILayout.ExpandWidth(true));
-            GUI.color = Color.white;
+            GUI.contentColor = prev;
 
             GUI.enabled = !isStart;
-            if (GUILayout.Button(isStart ? "Стартовая" : "Сделать стартовой", isStart ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall, GUILayout.Width(160f), GUILayout.Height(32f)))
+            if (GUILayout.Button(isStart ? "★ СТАРТОВАЯ" : "СДЕЛАТЬ СТАРТОВОЙ", isStart ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall, GUILayout.Width(168f), GUILayout.Height(32f)))
             {
                 string id = r.id;
                 string title = r.title;
@@ -1556,7 +1660,6 @@ public class MuseumAppUI : MonoBehaviour
 
         GUILayout.Space(18f);
 
-        // Правая половина — адрес сервера (server_config.txt)
         GUILayout.BeginVertical(GUILayout.Width(320f));
         DrawServerConfigControls();
         GUILayout.EndVertical();
@@ -1568,7 +1671,7 @@ public class MuseumAppUI : MonoBehaviour
 
     void DrawServerSettingsModal(float w, float h)
     {
-        Rect inner = BeginCenteredModal(w, h, 480f, 310f, "ПОДКЛЮЧЕНИЕ К СЕРВЕРУ");
+        Rect inner = BeginCenteredModal(w, h, 480f, 320f, "ПОДКЛЮЧЕНИЕ К СЕРВЕРУ");
         GUILayout.BeginArea(inner);
         DrawServerConfigControls();
         GUILayout.EndArea();
@@ -1577,17 +1680,17 @@ public class MuseumAppUI : MonoBehaviour
     void DrawServerConfigControls()
     {
         GUILayout.Label("АДРЕС СЕРВЕРА (server_config.txt)", MuseumUITheme.HeaderBrass);
-        GUILayout.Label("Хранится во внешнем файле рядом с .exe — перенос на другой сервер не требует пересборки Unity.", MuseumUITheme.SmallCream);
+        GUILayout.Label("Внешний файл рядом с .exe — перенос на другой сервер не требует пересборки Unity.", MuseumUITheme.SmallCream);
         GUILayout.Space(8f);
-        serverUrlInput = GUILayout.TextField(serverUrlInput, 180, MuseumUITheme.TextFieldDark, GUILayout.Height(38f));
+        serverUrlInput = GUILayout.TextField(serverUrlInput, 180, MuseumUITheme.TextFieldDark, GUILayout.Height(36f));
         GUILayout.Space(8f);
 
         GUILayout.BeginHorizontal();
         GUI.enabled = !serverTesting;
-        if (GUILayout.Button("Проверить связь", MuseumUITheme.ButtonSmall, GUILayout.Height(36f)))
+        if (GUILayout.Button("ПРОВЕРИТЬ", MuseumUITheme.ButtonSmall, GUILayout.Height(36f)))
             Defer(() => _ = TestServerUrlAsync(serverUrlInput));
         GUILayout.Space(6f);
-        if (GUILayout.Button("Сохранить", MuseumUITheme.ButtonTabActive, GUILayout.Height(36f)))
+        if (GUILayout.Button("СОХРАНИТЬ", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(36f)))
             Defer(() => _ = ApplyServerUrlAsync(serverUrlInput));
         GUI.enabled = true;
         GUILayout.EndHorizontal();
@@ -1595,20 +1698,18 @@ public class MuseumAppUI : MonoBehaviour
         if (!string.IsNullOrEmpty(serverStatusMsg))
         {
             GUILayout.Space(8f);
-            GUILayout.Label(serverStatusMsg, MuseumUITheme.SmallCream);
+            GUILayout.Label(serverStatusMsg, MuseumUITheme.BodyCream);
         }
 
         GUILayout.Space(8f);
-        GUILayout.Label("Файл: " + AppConfig.ActiveConfigPath, dropdownEmailStyle);
+        GUILayout.Label("FILE: " + AppConfig.ActiveConfigPath, dropdownEmailStyle);
     }
-
-    // ---------- утилиты ----------
 
     static string ShortRole()
     {
-        if (Session.IsAdmin) return "Админ";
-        if (Session.IsModerator) return "Модер";
-        return "Гость";
+        if (Session.IsAdmin) return "АДМИН";
+        if (Session.IsModerator) return "МОДЕР";
+        return "ГОСТЬ";
     }
 
     static string Truncate(string s, int maxLen)

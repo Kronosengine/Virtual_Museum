@@ -103,7 +103,7 @@ public class FirstPersonController : MonoBehaviour
         }
 
         // Esc - освободить курсор, клик - снова захватить
-        if (Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
+        if (Input.GetKeyDown(KeyCode.Escape) && MuseumAppUI.LastModalClosedAtFrame != Time.frameCount) LockCursor(false);
         if (Input.GetMouseButtonDown(0) && (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
             && !(EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             && !(ExternalPointerOverUI != null && ExternalPointerOverUI())) LockCursor(true);

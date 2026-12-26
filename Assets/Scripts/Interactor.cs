@@ -24,6 +24,8 @@ public class Interactor : MonoBehaviour
     private FirstPersonController movement;
     private RoomObject looked;       // объект, на который смотрим
     private RoomObject opened;       // объект, чью панель сейчас читаем
+    public static bool IsReadingPanelOpen { get; private set; }
+    public static int LastClosedAtFrame { get; private set; } = -1;
     private bool busy;               // идёт переход между комнатами
     private string toast;
     private float toastUntil;
@@ -119,6 +121,7 @@ public class Interactor : MonoBehaviour
     void OpenInfo(RoomObject ro)
     {
         opened = ro;
+        IsReadingPanelOpen = true;
         openedText = GetInfoText(ro.data);
         scroll = 0f;
         maxScroll = 0f;
@@ -129,6 +132,8 @@ public class Interactor : MonoBehaviour
     void CloseInfo(bool relockCursor)
     {
         opened = null;
+        IsReadingPanelOpen = false;
+        LastClosedAtFrame = Time.frameCount;
         relockCursorAfterClose = relockCursor;
         if (!relockCursor)
         {
@@ -226,10 +231,12 @@ public class Interactor : MonoBehaviour
         float w = Screen.width, h = Screen.height;
         Texture2D white = Texture2D.whiteTexture;
 
-        // Точка-прицел в центре (пока читаем или открыт курсор/окна, не нужна)
+        // Точка-прицел в центре (с тёмным контуром, чтобы читалась на любом фоне)
         if (opened == null && Cursor.lockState == CursorLockMode.Locked && !Cursor.visible)
         {
-            GUI.color = new Color(0.98f, 0.88f, 0.62f, 0.88f);
+            GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.85f);
+            GUI.DrawTexture(new Rect(w / 2f - 3f, h / 2f - 3f, 6f, 6f), white);
+            GUI.color = new Color(0.98f, 0.97f, 0.95f, 0.96f);
             GUI.DrawTexture(new Rect(w / 2f - 2f, h / 2f - 2f, 4f, 4f), white);
             GUI.color = Color.white;
         }

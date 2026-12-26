@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 
-// Глобальный контроллер экранов загрузки и индикатора сети:
-// 1) С нулевого кадра (BeforeSceneLoad) закрывает «голое небо» оформленным музейным экраном загрузки + плавный Fade.
-// 2) Показывает прогресс-бар и название комнаты при стартах и переходах между залами (вместо пустого чёрного экрана).
-// 3) При любых фоновых запросах к серверу (сохранение, загрузка .glb/.blend/медиа) рисует вращающийся латунный спиннер в правом нижнем углу.
+// Глобальный контроллер экранов загрузки и индикатора сети в стиле NASA-Punk Editorial:
+// 1) С нулевого кадра (BeforeSceneLoad) закрывает «голое небо» стильным экраном загрузки + плавный Fade.
+// 2) Показывает прогресс-бар и название комнаты при стартах и переходах между залами.
+// 3) При любых фоновых запросах к серверу рисует компактный спиннер с сигнальной дугой в правом нижнем углу.
 public class ServerLoadingUI : MonoBehaviour
 {
     private class Scope : IDisposable
@@ -27,11 +27,10 @@ public class ServerLoadingUI : MonoBehaviour
     private static int nextTaskId = 1;
     private static readonly object taskLock = new object();
 
-    // Полноэкранный Fade + экран загрузки зала (сразу активен с alpha=1 при старте игры!)
     private static bool fullCoverVisible = true;
     private static float coverAlpha = 1f;
     private static float targetCoverAlpha = 1f;
-    private static string coverTitle = "Виртуальный Музей";
+    private static string coverTitle = "ВИРТУАЛЬНЫЙ МУЗЕЙ";
     private static string coverStatus = "Подключение к серверу...";
     private static float coverProgress = 0.08f;
     private static float shownProgress = 0.08f;
@@ -39,6 +38,7 @@ public class ServerLoadingUI : MonoBehaviour
     private static Texture2D spinnerTex;
     private static GUIStyle titleStyle;
     private static GUIStyle statusStyle;
+    private static GUIStyle tagStyle;
     private static GUIStyle miniStyle;
 
     public static bool IsFullCoverActive => fullCoverVisible && coverAlpha > 0.02f;
@@ -50,7 +50,7 @@ public class ServerLoadingUI : MonoBehaviour
         fullCoverVisible = true;
         coverAlpha = 1f;
         targetCoverAlpha = 1f;
-        coverTitle = "Виртуальный Музей";
+        coverTitle = "ВИРТУАЛЬНЫЙ МУЗЕЙ";
         coverStatus = "Подключение к серверу...";
         coverProgress = 0.08f;
         shownProgress = 0.08f;
@@ -176,6 +176,7 @@ public class ServerLoadingUI : MonoBehaviour
 
     static void EnsureAssets()
     {
+        MuseumUITheme.EnsureInitialized();
         if (spinnerTex == null)
             spinnerTex = BuildSpinnerTexture(96);
 
@@ -183,33 +184,45 @@ public class ServerLoadingUI : MonoBehaviour
         {
             titleStyle = new GUIStyle(GUI.skin.label)
             {
+                font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
                 fontSize = 26,
                 fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
+                alignment = TextAnchor.MiddleLeft,
                 wordWrap = true
             };
-            titleStyle.normal.textColor = new Color(0.95f, 0.80f, 0.44f, 1f);
+            titleStyle.normal.textColor = MuseumUITheme.InkBlack;
 
             statusStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 15,
-                alignment = TextAnchor.MiddleCenter,
+                font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
+                fontSize = 14,
+                alignment = TextAnchor.MiddleLeft,
                 wordWrap = true
             };
-            statusStyle.normal.textColor = new Color(0.92f, 0.87f, 0.76f, 0.95f);
+            statusStyle.normal.textColor = MuseumUITheme.InkMuted;
+
+            tagStyle = new GUIStyle(GUI.skin.label)
+            {
+                font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            tagStyle.normal.textColor = MuseumUITheme.NasaRed;
 
             miniStyle = new GUIStyle(GUI.skin.label)
             {
+                font = MuseumUITheme.MonoFont ?? MuseumUITheme.SansFont,
                 fontSize = 13,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft,
                 clipping = TextClipping.Clip
             };
-            miniStyle.normal.textColor = new Color(0.95f, 0.89f, 0.76f, 1f);
+            miniStyle.normal.textColor = MuseumUITheme.InkBlack;
         }
     }
 
-    // Процедурное антично-латунное незамкнутое кольцо-спиннер (чётка при любом разрешении)
+    // Чёткое геометрическое кольцо-спиннер (графит + сигнальный красный NASA)
     static Texture2D BuildSpinnerTexture(int size)
     {
         Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -219,7 +232,7 @@ public class ServerLoadingUI : MonoBehaviour
         Color[] px = new Color[size * size];
         float half = size * 0.5f;
         float rOuter = half * 0.86f;
-        float rInner = half * 0.60f;
+        float rInner = half * 0.62f;
 
         for (int y = 0; y < size; y++)
         {
@@ -228,17 +241,16 @@ public class ServerLoadingUI : MonoBehaviour
                 float dx = x + 0.5f - half;
                 float dy = y + 0.5f - half;
                 float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                float edge = Mathf.Clamp01((rOuter - dist) * 1.4f) * Mathf.Clamp01((dist - rInner) * 1.4f);
+                float edge = Mathf.Clamp01((rOuter - dist) * 1.5f) * Mathf.Clamp01((dist - rInner) * 1.5f);
                 if (edge <= 0.001f)
                 {
                     px[y * size + x] = Color.clear;
                     continue;
                 }
 
-                // Градиент по окружности 0..1 (от яркой золотой головы к прозрачному хвосту)
                 float ang = (Mathf.Atan2(dy, dx) + Mathf.PI) / (2f * Mathf.PI);
-                float arcAlpha = Mathf.Pow(ang, 1.8f);
-                Color col = Color.Lerp(new Color(0.68f, 0.48f, 0.18f, 1f), new Color(1.0f, 0.88f, 0.48f, 1f), ang);
+                float arcAlpha = Mathf.Pow(ang, 1.5f);
+                Color col = Color.Lerp(MuseumUITheme.InkBlack, MuseumUITheme.NasaRed, Mathf.Clamp01((ang - 0.35f) * 1.6f));
                 col.a = edge * arcAlpha;
                 px[y * size + x] = col;
             }
@@ -263,41 +275,48 @@ public class ServerLoadingUI : MonoBehaviour
     void OnGUI()
     {
         EnsureAssets();
-        GUI.depth = -1000;   // всегда поверх остальных IMGUI-окон
+        GUI.depth = -1000;
 
         float w = Screen.width;
         float h = Screen.height;
 
-        // 1. Полноэкранный Fade + музейный экран загрузки зала
+        // 1. Полноэкранный Fade + редакционный экран загрузки NASA-Punk
         if (fullCoverVisible && coverAlpha > 0.004f)
         {
             Color prev = GUI.color;
-            // Глубокий тёплый тёмно-ореховый градиентный фон вместо пустого чёрного экрана
-            GUI.color = new Color(0.085f, 0.055f, 0.035f, coverAlpha);
-            GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
+            MuseumUITheme.DrawEditorialBackdrop(new Rect(0f, 0f, w, h), coverAlpha);
 
-            // Карточка загрузки по центру (адаптивна под любые экраны включая 21:9)
-            float cardW = Mathf.Clamp(w * 0.38f, 380f, 560f);
-            float cardH = 210f;
+            float cardW = Mathf.Clamp(w * 0.44f, 400f, 600f);
+            float cardH = 196f;
             Rect card = new Rect((w - cardW) * 0.5f, (h - cardH) * 0.5f, cardW, cardH);
 
-            MuseumUITheme.DrawWoodPanel(card, coverAlpha * 0.96f, true);
-
-            // Вращающийся латунный спиннер сверху по центру карточки
-            DrawSpinner(new Rect(card.center.x - 24f, card.y + 18f, 48f, 48f), coverAlpha);
+            // Карточка по центру с чёткой рамкой и красной полоской слева
+            GUI.color = new Color(0.985f, 0.980f, 0.968f, coverAlpha * 0.95f);
+            GUI.DrawTexture(card, Texture2D.whiteTexture);
+            MuseumUITheme.DrawOutline(card, 2f, new Color(MuseumUITheme.InkBlack.r, MuseumUITheme.InkBlack.g, MuseumUITheme.InkBlack.b, coverAlpha));
+            GUI.color = new Color(MuseumUITheme.NasaRed.r, MuseumUITheme.NasaRed.g, MuseumUITheme.NasaRed.b, coverAlpha);
+            GUI.DrawTexture(new Rect(card.x + 2f, card.y + 2f, 6f, card.height - 4f), Texture2D.whiteTexture);
 
             GUI.color = new Color(1f, 1f, 1f, coverAlpha);
-            GUI.Label(new Rect(card.x + 20f, card.y + 72f, card.width - 40f, 36f), coverTitle, titleStyle);
-            GUI.Label(new Rect(card.x + 20f, card.y + 110f, card.width - 40f, 28f), coverStatus, statusStyle);
+            GUI.Label(new Rect(card.x + 26f, card.y + 18f, card.width - 96f, 20f), "VIRTUAL MUSEUM // ЗАГРУЗКА ЗАЛА", tagStyle);
+            GUI.Label(new Rect(card.x + 26f, card.y + 42f, card.width - 96f, 42f), (coverTitle ?? "").ToUpperInvariant(), titleStyle);
+            GUI.Label(new Rect(card.x + 26f, card.y + 88f, card.width - 96f, 28f), coverStatus, statusStyle);
 
-            // Прогресс-бар
-            Rect barBg = new Rect(card.x + 34f, card.y + 154f, card.width - 68f, 14f);
-            GUI.color = new Color(0.06f, 0.035f, 0.02f, coverAlpha * 0.92f);
+            DrawSpinner(new Rect(card.xMax - 68f, card.y + 28f, 44f, 44f), coverAlpha);
+
+            // Прогресс-бар (графитовая рамка + сигнальная красная заливка)
+            Rect barBg = new Rect(card.x + 26f, card.y + 138f, card.width - 52f, 16f);
+            GUI.color = new Color(0.865f, 0.890f, 0.902f, coverAlpha);
             GUI.DrawTexture(barBg, Texture2D.whiteTexture);
+            MuseumUITheme.DrawOutline(barBg, 1.5f, new Color(MuseumUITheme.InkBlack.r, MuseumUITheme.InkBlack.g, MuseumUITheme.InkBlack.b, coverAlpha));
 
-            float fillW = Mathf.Max(8f, (barBg.width - 4f) * Mathf.Clamp01(shownProgress));
-            GUI.color = new Color(0.88f, 0.70f, 0.30f, coverAlpha);
+            float fillW = Mathf.Max(6f, (barBg.width - 4f) * Mathf.Clamp01(shownProgress));
+            GUI.color = new Color(MuseumUITheme.NasaRed.r, MuseumUITheme.NasaRed.g, MuseumUITheme.NasaRed.b, coverAlpha);
             GUI.DrawTexture(new Rect(barBg.x + 2f, barBg.y + 2f, fillW, barBg.height - 4f), Texture2D.whiteTexture);
+
+            int pct = Mathf.RoundToInt(Mathf.Clamp01(shownProgress) * 100f);
+            GUI.color = new Color(1f, 1f, 1f, coverAlpha);
+            GUI.Label(new Rect(card.x + 26f, barBg.yMax + 6f, card.width - 52f, 20f), $"{pct}%  //  {AppConfig.URL}", statusStyle);
 
             GUI.color = prev;
             return;
@@ -308,13 +327,16 @@ public class ServerLoadingUI : MonoBehaviour
         {
             string display = count > 1 ? $"{taskLabel} ({count})" : taskLabel;
             float textW = miniStyle.CalcSize(new GUIContent(display)).x;
-            float pillW = Mathf.Clamp(textW + 64f, 180f, 380f);
-            float pillH = 42f;
+            float pillW = Mathf.Clamp(textW + 66f, 184f, 390f);
+            float pillH = 40f;
             Rect pill = new Rect(w - pillW - 18f, h - pillH - 18f, pillW, pillH);
 
-            MuseumUITheme.DrawWoodPanel(pill, 0.94f, false);
-            DrawSpinner(new Rect(pill.x + 10f, pill.y + 7f, 28f, 28f), 1f);
-            GUI.Label(new Rect(pill.x + 44f, pill.y + 4f, pill.width - 54f, pill.height - 8f), display, miniStyle);
+            MuseumUITheme.DrawWoodPanel(pill, 0.96f, false);
+            GUI.color = MuseumUITheme.NasaRed;
+            GUI.DrawTexture(new Rect(pill.x + 2f, pill.y + 2f, 4f, pill.height - 4f), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            DrawSpinner(new Rect(pill.x + 12f, pill.y + 7f, 26f, 26f), 1f);
+            GUI.Label(new Rect(pill.x + 44f, pill.y + 4f, pill.width - 52f, pill.height - 8f), display, miniStyle);
         }
     }
 }

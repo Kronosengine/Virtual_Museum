@@ -817,7 +817,7 @@ public partial class RoomEditor : MonoBehaviour
             DrawPanel(white);
             if (menuOpen) DrawMenu(w, h, white);
 
-            // Название объекта под прицелом в стиле деревянной таблички
+            // Название объекта под прицелом в стиле технической таблички
             if (hovered != null && !grabbing && !menuOpen)
             {
                 string titleText = Describe(hovered);
@@ -826,11 +826,12 @@ public partial class RoomEditor : MonoBehaviour
                     : (IsMovable(hovered) ? "клик — выбрать · держать ЛКМ — перетащить · Del / Backspace / X — удалить" : "часть модели комнаты");
 
                 float bw = Mathf.Clamp(Mathf.Max(
-                    toastStyle.CalcSize(new GUIContent(titleText)).x,
-                    smallCenter.CalcSize(new GUIContent(subText)).x) + 48f, 260f, 560f);
+                    boldStyle.CalcSize(new GUIContent(titleText)).x,
+                    smallCenter.CalcSize(new GUIContent(subText)).x) + 48f, 260f, 580f);
                 Rect box = new Rect((w - bw) * 0.5f, h * 0.5f + 22f, bw, 62f);
-                MuseumUITheme.DrawWoodPanel(box, 0.92f, false);
-                GUI.Label(new Rect(box.x + 12f, box.y + 6f, box.width - 24f, 28f), titleText, toastStyle);
+                MuseumUITheme.DrawWoodPanel(box, 0.96f, true);
+                GUIStyle centerTitle = new GUIStyle(boldStyle) { alignment = TextAnchor.MiddleCenter };
+                GUI.Label(new Rect(box.x + 12f, box.y + 6f, box.width - 24f, 28f), titleText, centerTitle);
                 GUI.Label(new Rect(box.x + 12f, box.y + 34f, box.width - 24f, 22f), subText, smallCenter);
             }
         }
@@ -849,21 +850,22 @@ public partial class RoomEditor : MonoBehaviour
         string selShort = selected == null ? "" : "   |   выбрано: " + Describe(selected);
         float pw = 540f;
 
-        // Свёрнутая панель: компактная деревянная плашка с латунной окантовкой
+        // Свёрнутая панель: компактная техническая плашка
         if (!hintsOpen)
         {
             string head = "РЕДАКТИРОВАНИЕ (" + Session.RoleLabel + ") · " + title
                         + accessTag
-                        + (dirty ? "   [не сохранено]" : "") + selShort;
+                        + (dirty ? "   [НЕ СОХРАНЕНО]" : "") + selShort;
             string sub = "Tab — каталог   ·   H — подсказки   ·   F2 — выход";
             float hh = smallStyle.CalcHeight(new GUIContent(head), pw - 32f);
-            Rect small = new Rect(16f, 84f, pw, hh + 38f);
-            MuseumUITheme.DrawWoodPanel(small, 0.94f, true);
-            GUI.color = !canEdit ? MuseumUITheme.AccentWarn : (dirty ? MuseumUITheme.AccentWarn : MuseumUITheme.GoldText);
-            GUI.Label(new Rect(small.x + 16f, small.y + 8f, pw - 32f, hh + 2f), head, smallStyle);
-            GUI.color = MuseumUITheme.MutedCream;
-            GUI.Label(new Rect(small.x + 16f, small.y + 12f + hh, pw - 32f, 20f), sub, smallStyle);
-            GUI.color = Color.white;
+            Rect small = new Rect(16f, 62f, pw, hh + 38f);
+            MuseumUITheme.DrawWoodPanel(small, 0.96f, true);
+            Color prevC = GUI.contentColor;
+            GUI.contentColor = (!canEdit || dirty) ? MuseumUITheme.AccentWarn : MuseumUITheme.InkBlack;
+            GUI.Label(new Rect(small.x + 16f, small.y + 10f, pw - 32f, hh + 2f), head, smallStyle);
+            GUI.contentColor = MuseumUITheme.InkMuted;
+            GUI.Label(new Rect(small.x + 16f, small.y + 14f + hh, pw - 32f, 20f), sub, smallStyle);
+            GUI.contentColor = prevC;
             return;
         }
 
@@ -881,23 +883,24 @@ public partial class RoomEditor : MonoBehaviour
             ? "Нет ключа доступа к этой комнате (редактирование заблокировано)"
             : (selected == null ? "Выбранного объекта нет" : "Выбрано: " + Describe(selected) + (IsMovable(selected) ? "" : "\n(часть модели комнаты, двигать нельзя)"));
 
-        Rect panel = new Rect(16f, 84f, pw, 0f);
+        Rect panel = new Rect(16f, 62f, pw, 0f);
         float hHints = smallStyle.CalcHeight(new GUIContent(hints), panel.width - 36f);
         float hSel = labelStyle.CalcHeight(new GUIContent(sel), panel.width - 36f);
         panel.height = 18f + 30f + 26f + (dirty ? 26f : 0f) + 12f + hHints + 16f + hSel + 16f;
 
-        MuseumUITheme.DrawWoodPanel(panel, 0.96f, true);
+        MuseumUITheme.DrawWoodPanel(panel, 0.97f, true);
 
         float y = panel.y + 14f;
-        GUI.Label(new Rect(panel.x + 18f, y, panel.width - 36f, 30f), "РЕДАКТИРОВАНИЕ (" + Session.RoleLabel + ")", boldStyle);
+        GUI.Label(new Rect(panel.x + 18f, y, panel.width - 36f, 30f), "РЕДАКТИРОВАНИЕ // " + Session.RoleLabel.ToUpperInvariant(), boldStyle);
         y += 30f;
         GUI.Label(new Rect(panel.x + 18f, y, panel.width - 36f, 26f), title + accessTag, labelStyle);
         y += 26f;
         if (dirty)
         {
-            GUI.color = MuseumUITheme.AccentWarn;
-            GUI.Label(new Rect(panel.x + 18f, y, panel.width - 36f, 26f), "есть несохранённые изменения", labelStyle);
-            GUI.color = Color.white;
+            Color prevC = GUI.contentColor;
+            GUI.contentColor = MuseumUITheme.AccentWarn;
+            GUI.Label(new Rect(panel.x + 18f, y, panel.width - 36f, 26f), "ЕСТЬ НЕСОХРАНЁННЫЕ ИЗМЕНЕНИЯ (Ctrl+S)", labelStyle);
+            GUI.contentColor = prevC;
             y += 26f;
         }
         MuseumUITheme.DrawDivider(new Rect(panel.x + 18f, y + 4f, panel.width - 36f, 2f));

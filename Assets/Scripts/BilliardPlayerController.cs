@@ -608,11 +608,12 @@ public class BilliardPlayerController : MonoBehaviour
 
         if (!HasCue || Cursor.lockState != CursorLockMode.Locked || Cursor.visible) return;
 
-        // Верхняя правая компактная карточка бильярда (ширина с запасом, текст не обрезается)
+        // Верхняя правая компактная карточка бильярда (под шапкой для админа, или в углу для гостя)
         float cardW = 445f;
         float cardH = activeTable != null ? 106f : 78f;
-        Rect card = new Rect(w - cardW - 18f, 76f, cardW, cardH);
-        MuseumUITheme.DrawWoodPanel(card, 0.95f, true);
+        float topY = MuseumAppUI.IsTopBarVisible ? 64f : 16f;
+        Rect card = new Rect(w - cardW - 18f, topY, cardW, cardH);
+        MuseumUITheme.DrawWoodPanel(card, 0.96f, true);
 
         GUIStyle hdr = MuseumUITheme.HeaderBrass;
         GUIStyle sub = MuseumUITheme.SmallCream;
@@ -643,7 +644,7 @@ public class BilliardPlayerController : MonoBehaviour
                 int num = activeTable.PocketedNumbers[i];
                 Rect dot = new Rect(bx + i * 23f, by, 18f, 18f);
                 Color prev = GUI.color;
-                GUI.color = new Color(0.75f, 0.58f, 0.28f, 0.9f);
+                GUI.color = MuseumUITheme.InkBlack;
                 GUI.DrawTexture(new Rect(dot.x - 1f, dot.y - 1f, dot.width + 2f, dot.height + 2f), Texture2D.whiteTexture);
                 GUI.color = BilliardModels.GetBallColor(num);
                 GUI.DrawTexture(dot, Texture2D.whiteTexture);

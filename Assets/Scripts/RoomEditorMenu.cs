@@ -520,6 +520,27 @@ public partial class RoomEditor
         roomList = ContentStore.ListRooms();
     }
 
+    async void SetStartRoomNow(string id, string title)
+    {
+        if (!Session.IsAdmin)
+        {
+            menuMessage = "Назначать стартовую комнату может только администратор.";
+            return;
+        }
+        menuMessage = "Сохраняю стартовую комнату на сервере...";
+        bool ok = await ContentStore.SetStartRoomAsync(id);
+        if (ok)
+        {
+            loader.startRoomId = id;
+            menuMessage = $"Стартовая комната изменена: «{title}» ({id}).";
+            ShowToast($"★ Стартовая комната: {title}");
+        }
+        else
+        {
+            menuMessage = "Не удалось сохранить стартовую комнату на сервере.";
+        }
+    }
+
     // Меняет масштаб модели комнаты, сохраняет и перезагружает комнату (так пересчитываются зоны кафедр и коллайдеры)
     void ApplyRoomScale(float newScale)
     {
@@ -570,28 +591,28 @@ public partial class RoomEditor
         EnsureMenuStyles();
 
         float pw = Mathf.Min(640f, w * 0.52f);
-        Rect panel = new Rect(w - pw - 16f, 64f, pw, h - 80f);
+        Rect panel = new Rect(w - pw - 16f, 62f, pw, h - 78f);
         menuInnerWidth = panel.width - 36f - 22f;   // минус поля и полоса прокрутки
 
-        MuseumUITheme.DrawWoodPanel(panel, 0.97f, true);
+        MuseumUITheme.DrawWoodPanel(panel, 0.98f, true);
 
         GUILayout.BeginArea(new Rect(panel.x + 18f, panel.y + 14f, panel.width - 36f, panel.height - 28f));
 
         GUILayout.BeginHorizontal();
-        GUILayout.Label("ИНСТРУМЕНТЫ (" + Session.RoleLabel + ")", boldStyle);
+        GUILayout.Label("ИНСТРУМЕНТЫ // " + Session.RoleLabel.ToUpperInvariant(), boldStyle);
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button("Обновить", filterStyle, GUILayout.Width(100f), GUILayout.Height(34f)))
+        if (GUILayout.Button("ОБНОВИТЬ", filterStyle, GUILayout.Width(100f), GUILayout.Height(32f)))
             Defer(RefreshFromServer);
         GUILayout.Space(4f);
-        if (GUILayout.Button("Закрыть (Tab)", filterStyle, GUILayout.Width(130f), GUILayout.Height(34f)))
+        if (GUILayout.Button("ЗАКРЫТЬ (TAB)", filterStyle, GUILayout.Width(128f), GUILayout.Height(32f)))
             Defer(() => CloseMenu());
         GUILayout.EndHorizontal();
 
         GUILayout.Space(6f);
         GUILayout.BeginHorizontal();
-        TabButton("Предметы", MenuTab.Items);
+        TabButton("ПРЕДМЕТЫ", MenuTab.Items);
         GUILayout.Space(6f);
-        TabButton("Комнаты", MenuTab.Rooms);
+        TabButton("КОМНАТЫ", MenuTab.Rooms);
         GUILayout.EndHorizontal();
         GUILayout.Space(8f);
 
@@ -601,9 +622,10 @@ public partial class RoomEditor
         if (!string.IsNullOrEmpty(menuMessage))
         {
             GUILayout.Space(6f);
-            GUI.color = MuseumUITheme.GoldText;
+            Color prevC = GUI.contentColor;
+            GUI.contentColor = MuseumUITheme.NasaRed;
             GUILayout.Label(menuMessage, labelStyle);
-            GUI.color = Color.white;
+            GUI.contentColor = prevC;
         }
 
         GUILayout.EndArea();
@@ -630,9 +652,10 @@ public partial class RoomEditor
         bool canEdit = CanEditCurrentRoom();
         if (!canEdit)
         {
-            GUI.color = new Color(1f, 0.55f, 0.45f);
+            Color prevC = GUI.contentColor;
+            GUI.contentColor = MuseumUITheme.AccentWarn;
             GUILayout.Label("Нет ключа доступа к комнате «" + CurrentRoomTitle() + "». Размещение предметов здесь заблокировано. Перейдите во вкладку «Комнаты» или запросите ключ в личном кабинете.", labelStyle);
-            GUI.color = Color.white;
+            GUI.contentColor = prevC;
             GUILayout.Space(6f);
         }
 
@@ -722,14 +745,14 @@ public partial class RoomEditor
         }
         else
         {
-            GUI.color = Color.Lerp(new Color(0.14f, 0.085f, 0.05f), accent, enabled ? 0.42f : 0.18f);
+            GUI.color = Color.Lerp(MuseumUITheme.SurfaceSlate, accent, enabled ? 0.35f : 0.12f);
             GUI.DrawTexture(img, white);
-            GUI.color = enabled ? MuseumUITheme.CreamText : new Color(0.7f, 0.7f, 0.7f, 0.7f);
+            GUI.color = enabled ? MuseumUITheme.InkBlack : MuseumUITheme.InkMuted;
             string mono = string.IsNullOrEmpty(title) ? "?" : title.Substring(0, 1).ToUpper();
             GUI.Label(img, mono, tileBigStyle);
         }
 
-        GUI.color = enabled ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.8f);
+        GUI.color = enabled ? Color.white : new Color(0.6f, 0.6f, 0.6f, 0.8f);
         GUI.Label(new Rect(r.x + 4f, img.yMax + 2f, r.width - 8f, 24f), title, tileTitleStyle);
 
         if (GUI.Button(r, GUIContent.none, GUIStyle.none))
@@ -808,24 +831,34 @@ public partial class RoomEditor
         {
             RoomInfo room = r;
             bool here = room.id == loader.CurrentRoomId;
+            bool isStart = string.Equals(room.id, ContentStore.StartRoomId, StringComparison.OrdinalIgnoreCase);
             bool hasAccess = Session.CanEditRoom(room.id, room.title);
-            string accessBadge = Session.IsAdmin ? "   [Админ]" : (hasAccess ? "   [Ключ есть]" : "   [Нет ключа]");
+            string accessBadge = Session.IsAdmin ? "  [Админ]" : (hasAccess ? "  [Ключ]" : "  [Нет ключа]");
+            string startBadge = isStart ? "  ★ СТАРТОВАЯ" : "";
 
-            GUILayout.Space(4f);
-            GUI.color = hasAccess ? new Color(0.75f, 1f, 0.78f) : new Color(0.85f, 0.72f, 0.72f);
-            GUILayout.Label(room.title + "   [" + room.id + "]" + accessBadge + (here ? "   — вы здесь" : ""), labelStyle);
-            GUI.color = Color.white;
+            GUILayout.Space(6f);
+            Color prevC = GUI.contentColor;
+            GUI.contentColor = isStart ? MuseumUITheme.NasaRed : (hasAccess ? MuseumUITheme.InkBlack : MuseumUITheme.InkMuted);
+            GUILayout.Label(room.title + "  [" + room.id + "]" + startBadge + accessBadge + (here ? "  — вы здесь" : ""), labelStyle);
+            GUI.contentColor = prevC;
 
             GUILayout.BeginHorizontal();
 
             GUI.enabled = !here;
-            if (GUILayout.Button("Перейти", buttonStyle, GUILayout.Height(34f))) Defer(() => GoToRoom(room.id));
+            if (GUILayout.Button("Перейти", buttonStyle, GUILayout.Height(32f))) Defer(() => GoToRoom(room.id));
             GUI.enabled = portalSelected;
-            if (GUILayout.Button("Привязать", buttonStyle, GUILayout.Height(34f))) Defer(() => BindRoomToSelected(room));
+            if (GUILayout.Button("Привязать", buttonStyle, GUILayout.Height(32f))) Defer(() => BindRoomToSelected(room));
 
-            GUI.enabled = Session.CanDeleteRoom(room.id, room.title) && !here && room.id != loader.startRoomId;
+            if (Session.IsAdmin)
+            {
+                GUI.enabled = !isStart;
+                if (GUILayout.Button(isStart ? "★ Стартовая" : "★ Сделать стартовой", isStart ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(32f)))
+                    Defer(() => SetStartRoomNow(room.id, room.title));
+            }
+
+            GUI.enabled = Session.CanDeleteRoom(room.id, room.title) && !here && !isStart;
             bool confirming = confirmDeleteId == room.id;
-            if (GUILayout.Button(confirming ? "Точно?" : "Удалить", confirming ? MuseumUITheme.ButtonDanger : buttonStyle, GUILayout.Height(34f)))
+            if (GUILayout.Button(confirming ? "Точно?" : "Удалить", confirming ? MuseumUITheme.ButtonDanger : buttonStyle, GUILayout.Height(32f)))
                 Defer(() =>
                 {
                     if (confirmDeleteId == room.id) DeleteRoomNow(room.id);
@@ -845,12 +878,14 @@ public partial class RoomEditor
         GUILayout.Label("ЭТА КОМНАТА", headerStyle);
         string title = CurrentRoomTitle();
         bool canEdit = CanEditCurrentRoom();
+        bool isStart = string.Equals(loader.CurrentRoomId, ContentStore.StartRoomId, StringComparison.OrdinalIgnoreCase);
 
-        GUI.color = canEdit ? new Color(0.6f, 1f, 0.65f) : new Color(1f, 0.55f, 0.45f);
+        Color prevC = GUI.contentColor;
+        GUI.contentColor = canEdit ? MuseumUITheme.AccentOk : MuseumUITheme.AccentWarn;
         GUILayout.Label(Session.IsAdmin
-            ? "Доступ: администратор (полный доступ)"
+            ? "Доступ: администратор (полный доступ)" + (isStart ? "  ·  ★ СТАРТОВАЯ КОМНАТА" : "")
             : (canEdit ? "Доступ: есть ключ к комнате «" + title + "»" : "Доступ: нет ключа к комнате «" + title + "» (только просмотр)"), smallStyle);
-        GUI.color = Color.white;
+        GUI.contentColor = prevC;
 
         Bounds b;
         bool hasBounds = loader.TryGetRoomModelBounds(out b);
@@ -892,5 +927,14 @@ public partial class RoomEditor
         GUI.enabled = canEdit;
         if (GUILayout.Button("Вход в комнату — где я стою сейчас", buttonStyle, GUILayout.Height(34f))) Defer(SetSpawnHere);
         GUI.enabled = true;
+
+        if (Session.IsAdmin)
+        {
+            GUILayout.Space(4f);
+            GUI.enabled = !isStart;
+            if (GUILayout.Button(isStart ? "★ Эта комната уже назначена стартовой" : "★ Сделать эту комнату стартовой (Главным холлом)", isStart ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.PrimaryCtaButton, GUILayout.Height(34f)))
+                Defer(() => SetStartRoomNow(loader.CurrentRoomId, title));
+            GUI.enabled = true;
+        }
     }
 }
