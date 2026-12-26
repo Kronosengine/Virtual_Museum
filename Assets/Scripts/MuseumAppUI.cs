@@ -1604,7 +1604,7 @@ public class MuseumAppUI : MonoBehaviour
             {
                 MessageData m = adminMail[i];
                 bool sel = i == selectedMailIdx;
-                string typeRus = m.type == "permissions" ? "Ключи" : (m.type == "registration" ? "Регистрация" : (m.type ?? "Заявка"));
+                string typeRus = FormatMailType(m.type);
                 if (GUILayout.Button($"[{typeRus}] {m.name}\n{m.email}", sel ? MuseumUITheme.ButtonFilterActive : keyRowStyle, GUILayout.Height(48f)))
                 {
                     int idx = i;
@@ -1623,7 +1623,7 @@ public class MuseumAppUI : MonoBehaviour
         {
             MessageData msg = adminMail[selectedMailIdx];
             GUILayout.Label($"{msg.name} ({msg.email})", MuseumUITheme.TitleGold);
-            GUILayout.Label($"ТИП: {msg.type}  //  {msg.created_at.ToLocalTime():dd.MM.yyyy HH:mm}", dropdownEmailStyle);
+            GUILayout.Label($"ТИП: {FormatMailType(msg.type)}  //  {msg.created_at.ToLocalTime():dd.MM.yyyy HH:mm}", dropdownEmailStyle);
             GUILayout.Space(10f);
             if (!string.IsNullOrEmpty(msg.message))
                 GUILayout.Label(msg.message, MuseumUITheme.BodyCream);
@@ -1652,6 +1652,23 @@ public class MuseumAppUI : MonoBehaviour
         GUILayout.EndVertical();
 
         GUILayout.EndHorizontal();
+    }
+
+    static string FormatMailType(string rawType)
+    {
+        switch ((rawType ?? "").Trim().ToLowerInvariant())
+        {
+            case "permission":
+            case "permissions":
+                return "Ключи";
+            case "status":
+            case "registration":
+                return "Регистрация";
+            case "update_status":
+                return "Права админа";
+            default:
+                return string.IsNullOrWhiteSpace(rawType) ? "Заявка" : rawType;
+        }
     }
 
     void DrawAdminMuseumSettingsTab()

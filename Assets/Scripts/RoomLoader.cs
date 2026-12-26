@@ -178,7 +178,7 @@ public class RoomLoader : MonoBehaviour
 
         try
         {
-            RoomData data = JsonUtility.FromJson<RoomData>(json);
+            RoomData data = JsonUtility.FromJson<RoomData>(json.TrimStart('\uFEFF'));
             if (data == null) throw new System.Exception("пустой результат");
             return data;
         }

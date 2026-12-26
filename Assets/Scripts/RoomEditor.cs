@@ -215,6 +215,22 @@ public partial class RoomEditor : MonoBehaviour
     {
         if (toolsButton != null)
             toolsButton.gameObject.SetActive(Session.IsManager);
+
+        // При быстром переключении аккаунта сбрасываем формы создания/удаления и закрываем инспектор/полёт,
+        // если у нового профиля нет прав на текущую комнату или создание комнат.
+        if (!Session.CanCreateRooms())
+        {
+            creatingParametricRoom = false;
+            newRoomModel = null;
+            confirmDeleteId = null;
+            confirmDeleteFileKey = null;
+        }
+        if (!CanEditCurrentRoom())
+        {
+            if (grabbing) CancelGrab();
+            if (inspectorOpen) CloseInspector(false);
+            if (freeFlySetup) StopFreeFlySetup();
+        }
     }
 
     public void OnAccountLogout()

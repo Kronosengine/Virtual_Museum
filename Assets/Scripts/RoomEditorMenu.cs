@@ -715,8 +715,9 @@ public partial class RoomEditor
             confirmDeleteId = null;
             return;
         }
-        if (id == loader.CurrentRoomId) { menuMessage = "Нельзя удалить комнату, в которой вы находитесь."; confirmDeleteId = null; return; }
-        if (id == loader.startRoomId) { menuMessage = "Стартовую комнату удалять нельзя."; confirmDeleteId = null; return; }
+        if (string.Equals(id, loader.CurrentRoomId, StringComparison.OrdinalIgnoreCase)) { menuMessage = "Нельзя удалить комнату, в которой вы находитесь."; confirmDeleteId = null; return; }
+        if (string.Equals(id, ContentStore.StartRoomId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, loader.startRoomId, StringComparison.OrdinalIgnoreCase)) { menuMessage = "Стартовую комнату удалять нельзя."; confirmDeleteId = null; return; }
 
         confirmDeleteId = null;
         menuMessage = "Удаляю комнату на сервере...";
