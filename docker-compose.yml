@@ -27,6 +27,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-museum-secret-change-me}
       MAIL_NAME: ${MAIL_NAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@museum.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-123456}
+      ADMIN_NAME: ${ADMIN_NAME:-Администратор}
       BLENDER_BIN: blender
       PORT: 3000
     ports:

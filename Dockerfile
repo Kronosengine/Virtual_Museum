@@ -25,4 +25,4 @@ ENV BLENDER_BIN=blender
 
 EXPOSE 3000
 
-CMD ["npx", "tsx", "index.ts"]
+CMD ["sh", "-c", "node scripts/bootstrap_db.mjs && npx tsx index.ts"]
