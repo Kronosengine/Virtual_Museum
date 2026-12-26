@@ -1,0 +1,68 @@
+{
+    "id": "room_7",
+    "title": "иптд",
+    "size": [
+        20.0,
+        20.0
+    ],
+    "wallHeight": 4.0,
+    "roomModel": "Models/Rooms/iptd.glb",
+    "roomModelPos": [
+        0.0,
+        0.0,
+        0.0
+    ],
+    "roomModelRot": [
+        0.0,
+        0.0,
+        0.0
+    ],
+    "roomModelScale": [
+        3.0,
+        3.0,
+        3.0
+    ],
+    "modelLightScale": 0.019999999552965165,
+    "modelLightRange": 18.0,
+    "colliders": "box",
+    "floorColor": "#BFBFBF",
+    "wallColor": "#F2EFE6",
+    "spawn": [
+        0.0,
+        2.8499999046325685,
+        13.800000190734864
+    ],
+    "spawnYaw": 180.0,
+    "ambientColor": "#4A4A52",
+    "lights": [],
+    "objects": [
+        {
+            "id": "exit",
+            "type": "portal",
+            "shape": "none",
+            "model": "",
+            "image": "",
+            "anchor": "",
+            "pos": [
+                0.0,
+                4.739999771118164,
+                21.049999237060548
+            ],
+            "rot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "scale": [
+                9.0,
+                9.479999542236329,
+                1.340000033378601
+            ],
+            "color": "#3AA56B",
+            "label": "Главный холл",
+            "target": "hall",
+            "info": "",
+            "infoFile": ""
+        }
+    ]
+}

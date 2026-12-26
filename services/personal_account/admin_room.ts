@@ -103,8 +103,8 @@ export class AdminRoom {
             if (result.length === 0) {
                 return {ok: false, res: admin_window.answerErr}
             }
-            if (result[0].status === 'moderator') {
-                addToModerators.run({user_id: result[0].id}, fastify.pg.pool);
+            if (confirmation === 'confirmed' && result[0].status === 'moderator') {
+                await addToModerators.run({user_id: result[0].id}, fastify.pg.pool);
             }
             if (confirmation === 'confirmed') {
                 const isAdmin = result[0].status === 'admin';

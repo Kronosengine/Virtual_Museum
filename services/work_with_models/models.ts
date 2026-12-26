@@ -12,8 +12,8 @@ type DataType = {
     path: string
 }
 type FileType = '.json' | '.glb';
-type LoadModelData = {data: MultipartFile, fileType: FileType}
-type LoadModelResponse = {ok: false, res: string} | {ok: true}
+type LoadModelData = {data: MultipartFile, fileType: FileType, folder?: string}
+type LoadModelResponse = {ok: false, res: string} | {ok: true, path?: string, modelPath?: string}
 type ReturnType = Array<DataType>
 type CheckPathReturn = string | null;
 export type JsonInfo = {
@@ -21,10 +21,13 @@ export type JsonInfo = {
     hash: string, 
     mtime: number
 }
+const MODELS_ROOT = nodePath.resolve('models');
 const LOAD_MODEL_PATH = nodePath.resolve('models', 'load_models');
+const ALLOWED_MODEL_FOLDERS = new Set(['Rooms', 'Furniture', 'Awards', 'load_models']);
 const LOAD_JSON_PATH = nodePath.resolve('files');
 const HISTORY_PATH = nodePath.join(LOAD_JSON_PATH, '_history');
 const JSON_NAME_RE = /^[A-Za-z0-9_-]{1,64}\.json$/;
+const SYSTEM_JSON_NAMES = new Set(['lighting_presets.json', 'museum_config.json']);
 const MAX_JSON_SIZE = 5 * 1024 * 1024;
 export class Models {
     public static async GetManifest(rootDir: string): Promise<DataType[]> {
@@ -87,7 +90,7 @@ export class Models {
         }
         const result: JsonInfo[] = [];
         for (const entry of entries) {
-            if (!entry.isFile() || !JSON_NAME_RE.test(entry.name)) continue;
+            if (!entry.isFile() || !JSON_NAME_RE.test(entry.name) || SYSTEM_JSON_NAMES.has(entry.name)) continue;
             const full = path.join(LOAD_JSON_PATH, entry.name);
             const [buf, st] = await Promise.all([fs.readFile(full), fs.stat(full)]);
             result.push({
@@ -147,7 +150,7 @@ export class Models {
         return true;
     }
 
-    public static async LoadModelFile({data, fileType} 
+    public static async LoadModelFile({data, fileType, folder} 
         : LoadModelData) 
         : Promise<LoadModelResponse> {
         const filename = path.basename(data.filename || '');
@@ -175,13 +178,16 @@ export class Models {
             return { ok: true };
         }
 
-        if (path.extname(filename) !== fileType) {
+        if (path.extname(filename).toLowerCase() !== fileType) {
             data.file.resume(); 
             return {ok: false, res: model_returns.errorFileFormat};
         }
 
-        await fs.mkdir(LOAD_MODEL_PATH, { recursive: true });
-        const filepath = path.join(LOAD_MODEL_PATH, filename);
+        const targetFolder = folder && ALLOWED_MODEL_FOLDERS.has(folder) ? folder : 'load_models';
+        const targetDir = path.join(MODELS_ROOT, targetFolder);
+        await fs.mkdir(targetDir, { recursive: true });
+        const safeFile = filename.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_');
+        const filepath = path.join(targetDir, safeFile);
         await pipeline(data.file, createWriteStream(filepath));
 
         if (data.file.truncated) {
@@ -191,6 +197,10 @@ export class Models {
                 res: model_returns.sizeError
             }
         }
-        return { ok: true };
+        return {
+            ok: true,
+            path: `/models/${targetFolder}/${safeFile}`,
+            modelPath: `Models/${targetFolder}/${safeFile}`,
+        };
     }
 }

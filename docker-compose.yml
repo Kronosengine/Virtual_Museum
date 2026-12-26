@@ -1,16 +1,40 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: mydatabase
+      POSTGRES_USER: ${POSTGRES_USER:-user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-mydatabase}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-user} -d ${POSTGRES_DB:-mydatabase}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-mydatabase}
+      JWT_SECRET: ${JWT_SECRET:-museum-secret-change-me}
+      MAIL_NAME: ${MAIL_NAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      BLENDER_BIN: blender
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./models:/app/models
+      - ./files:/app/files
+      - ./media:/app/media
 
 volumes:
   postgres_data:

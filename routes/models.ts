@@ -116,8 +116,11 @@ export async function ModelsRoutes(fastify: FastifyInstance) {
         }
     });
 
-    fastify.post('/uploadModel', async (request, reply) => {
+    fastify.post<{ Querystring: { folder?: string } }>('/uploadModel', async (request, reply) => {
+        const folder = typeof request.query?.folder === 'string' ? request.query.folder : undefined;
         let count = 0;
+        let uploadedPath: string | undefined;
+        let uploadedModelPath: string | undefined;
         for await (const file of request.files()) {
             count++;
             if (count >= 2) {
@@ -130,7 +133,7 @@ export async function ModelsRoutes(fastify: FastifyInstance) {
                     res: model_returns.countError,
                 });
             }
-            const result = await Models.LoadModelFile({ data: file, fileType: '.glb' });
+            const result = await Models.LoadModelFile({ data: file, fileType: '.glb', folder });
             if (!result.ok) {
                 for await (const rest of request.files()) {
                     rest.file.resume();
@@ -140,6 +143,8 @@ export async function ModelsRoutes(fastify: FastifyInstance) {
                     res: result.res,
                 });
             }
+            uploadedPath = result.path;
+            uploadedModelPath = result.modelPath;
         }
 
         if (count === 0) {
@@ -149,7 +154,7 @@ export async function ModelsRoutes(fastify: FastifyInstance) {
             });
         }
 
-        return reply.code(200).send({ ok: true });
+        return reply.code(200).send({ ok: true, path: uploadedPath, modelPath: uploadedModelPath });
     });
 
     fastify.post('/uploadJSONs', async (request, reply) => {

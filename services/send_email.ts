@@ -9,6 +9,10 @@ type GetTypes = {
 }
 export class Email {
     static SendCode = async ({email, message, html} : GetTypes): Promise<EmailReturn> => {
+        if (!process.env.MAIL_NAME || !process.env.MAIL_PASSWORD) {
+            console.log(`\n========== [LOCAL EMAIL -> ${email}] ==========\n${message}\n===============================================\n`);
+            return { success: true, error: null };
+        }
         try {
             await transporter.sendMail({
                 from: process.env.MAIL_NAME,
