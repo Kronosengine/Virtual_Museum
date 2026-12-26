@@ -38,6 +38,9 @@ public partial class RoomEditor
         if (GUILayout.Button("+ Загрузить видео (.mp4)", buttonStyle, GUILayout.Height(30f)))
             Defer(() => _ = UploadAnyMediaFromFilesTabAsync(true));
         GUI.enabled = true;
+        GUILayout.Space(4f);
+        if (GUILayout.Button("?", filterStyle, GUILayout.Width(30f), GUILayout.Height(30f)))
+            Defer(() => OpenRequirements(2));
         GUILayout.EndHorizontal();
         GUILayout.Space(6f);
 

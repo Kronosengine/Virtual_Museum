@@ -320,7 +320,7 @@ public partial class RoomEditor
         if (GUILayout.Button(inspectorShowTvVideoPicker ? "Скрыть" : "Выбрать", filterStyle, GUILayout.Width(82f), GUILayout.Height(28f)))
             Defer(() => inspectorShowTvVideoPicker = !inspectorShowTvVideoPicker);
         GUI.enabled = !inspectorUploading;
-        if (GUILayout.Button("+ .mp4", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(72f), GUILayout.Height(28f)))
+        if (GUILayout.Button("+ .mp4", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(66f), GUILayout.Height(28f)))
             Defer(() => _ = UploadMediaWithCallbackAsync(true, res =>
             {
                 cfg.videoPath = res.path;
@@ -328,6 +328,8 @@ public partial class RoomEditor
                 SetInspectorStatus("Видео загружено и назначено на ТВ: " + res.name);
             }));
         GUI.enabled = true;
+        if (GUILayout.Button("?", filterStyle, GUILayout.Width(28f), GUILayout.Height(28f)))
+            Defer(() => OpenRequirements(2));
         GUILayout.EndHorizontal();
 
         if (inspectorShowTvVideoPicker)
@@ -502,7 +504,7 @@ public partial class RoomEditor
         if (GUILayout.Button(inspectorShowGallerySlidePicker ? "Скрыть список" : "+ С сервера", filterStyle, GUILayout.Width(104f), GUILayout.Height(26f)))
             Defer(() => inspectorShowGallerySlidePicker = !inspectorShowGallerySlidePicker);
         GUI.enabled = !inspectorUploading;
-        if (GUILayout.Button("+ С ПК", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(72f), GUILayout.Height(26f)))
+        if (GUILayout.Button("+ С ПК", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(68f), GUILayout.Height(26f)))
             Defer(() => _ = UploadMediaWithCallbackAsync(false, res =>
             {
                 AddOrReplaceGallerySlide(cfg, mode, res.path, Path.GetFileNameWithoutExtension(res.name));
@@ -510,6 +512,8 @@ public partial class RoomEditor
                 SetInspectorStatus("Фото добавлено в галерею: " + res.name);
             }));
         GUI.enabled = true;
+        if (GUILayout.Button("?", filterStyle, GUILayout.Width(26f), GUILayout.Height(26f)))
+            Defer(() => OpenRequirements(2));
         GUILayout.EndHorizontal();
 
         if (inspectorShowGallerySlidePicker)
@@ -676,9 +680,11 @@ public partial class RoomEditor
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("Файл: " + (string.IsNullOrEmpty(d.fMediaPath) ? "(не выбран)" : Path.GetFileName(d.fMediaPath)), smallStyle, GUILayout.ExpandWidth(true));
                 GUI.enabled = !inspectorUploading;
-                if (GUILayout.Button(isVid ? "+ Загрузить .mp4" : "+ Загрузить фото", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(148f), GUILayout.Height(30f)))
+                if (GUILayout.Button(isVid ? "+ Загрузить .mp4" : "+ Загрузить фото", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(142f), GUILayout.Height(30f)))
                     Defer(() => _ = UploadMediaForObjectAsync(isVid, false));
                 GUI.enabled = true;
+                if (GUILayout.Button("?", filterStyle, GUILayout.Width(28f), GUILayout.Height(30f)))
+                    Defer(() => OpenRequirements(2));
                 GUILayout.EndHorizontal();
 
                 List<MediaStore.MediaItem> items = MediaStore.GetByType(isVid ? "video" : "image");

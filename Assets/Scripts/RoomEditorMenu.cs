@@ -910,9 +910,11 @@ public partial class RoomEditor
         if (GUILayout.Button("Свои", uploadModelFolder == "load_models" ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(26f)))
             uploadModelFolder = "load_models";
         GUI.enabled = !uploadingModel;
-        if (GUILayout.Button(uploadingModel ? "Загрузка..." : "+ Выбрать .glb", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(124f), GUILayout.Height(26f)))
+        if (GUILayout.Button(uploadingModel ? "Загрузка..." : "+ Выбрать .glb", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(118f), GUILayout.Height(26f)))
             Defer(UploadExhibitModelAsync);
         GUI.enabled = true;
+        if (GUILayout.Button("?", filterStyle, GUILayout.Width(28f), GUILayout.Height(26f)))
+            Defer(() => OpenRequirements(1));
         GUILayout.EndHorizontal();
         GUILayout.Space(6f);
 
@@ -1069,7 +1071,11 @@ public partial class RoomEditor
 
         // --- создание комнаты ---
         GUILayout.Space(14f);
-        GUILayout.Label("НОВАЯ КОМНАТА (.BLEND / .GLB / КОНСТРУКТОР)", headerStyle);
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("НОВАЯ КОМНАТА (.BLEND / .GLB / КОНСТРУКТОР)", headerStyle, GUILayout.ExpandWidth(true));
+        if (GUILayout.Button("? Требования", filterStyle, GUILayout.Width(112f), GUILayout.Height(24f)))
+            Defer(() => OpenRequirements(0));
+        GUILayout.EndHorizontal();
         if (!Session.CanCreateRooms())
         {
             GUILayout.Label("Создание новых комнат доступно администратору или модератору с ключом CREATE_ROOMS.", smallStyle);

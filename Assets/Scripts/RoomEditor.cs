@@ -71,7 +71,7 @@ public partial class RoomEditor : MonoBehaviour
 
     public bool IsMenuOpen
     {
-        get { return menuOpen || inspectorOpen; }
+        get { return menuOpen || inspectorOpen || requirementsOpen; }
     }
 
     public bool IsFreeFlySetup => freeFlySetup;
@@ -293,6 +293,13 @@ public partial class RoomEditor : MonoBehaviour
             return;
         }
 
+        // Справка «Требования к файлам» открыта поверх каталога/инспектора
+        if (requirementsOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) CloseRequirements();
+            return;
+        }
+
         // Открыт инспектор объекта (E/F/C): курсор свободен
         if (inspectorOpen)
         {
@@ -454,6 +461,7 @@ public partial class RoomEditor : MonoBehaviour
     {
         if (menuOpen) CloseMenu();
         if (inspectorOpen) CloseInspector();
+        if (requirementsOpen) CloseRequirements();
         if (freeFlySetup) StopFreeFlySetup();
         if (grabbing) CancelGrab();
         selected = null;
@@ -1212,8 +1220,15 @@ public partial class RoomEditor : MonoBehaviour
 
             DrawPanel(white);
             if (freeFlySetup) DrawFreeFlyBanner(w);
-            if (menuOpen) DrawMenu(w, h, white);
-            if (inspectorOpen) DrawInspector(w, h);
+            if (requirementsOpen)
+            {
+                DrawRequirementsModal(w, h);
+            }
+            else
+            {
+                if (menuOpen) DrawMenu(w, h, white);
+                if (inspectorOpen) DrawInspector(w, h);
+            }
 
             // Название объекта под прицелом в стиле технической таблички
             if (hovered != null && !grabbing && !menuOpen && !inspectorOpen && !freeFlySetup)
