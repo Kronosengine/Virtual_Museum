@@ -62,7 +62,7 @@ public partial class RoomEditor
     private string uploadModelFolder = "Awards";
 
     private float menuInnerWidth = 500f;
-    private GUIStyle tileTitleStyle, tileBigStyle, headerStyle, filterStyle;
+    private GUIStyle tileTitleStyle, tileBigStyle, headerStyle, filterStyle, tileDeleteStyle, tileDeleteConfirmStyle;
 
     // ---------- открытие и закрытие ----------
 
@@ -779,6 +779,32 @@ public partial class RoomEditor
         tileBigStyle = MuseumUITheme.TileBig;
         headerStyle = MuseumUITheme.HeaderBrass;
         filterStyle = MuseumUITheme.ButtonSmall;
+
+        tileDeleteStyle = new GUIStyle(MuseumUITheme.ButtonSmall)
+        {
+            font = MuseumUITheme.SansBoldFont ?? MuseumUITheme.SansFont,
+            fontSize = 15,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0),
+            contentOffset = new Vector2(0f, -1f)
+        };
+        MuseumUITheme.SetAllTextStates(tileDeleteStyle, MuseumUITheme.InkGraphite);
+        tileDeleteStyle.hover.textColor = MuseumUITheme.NasaRed;
+        tileDeleteStyle.active.textColor = MuseumUITheme.NasaRed;
+
+        tileDeleteConfirmStyle = new GUIStyle(MuseumUITheme.ButtonDanger)
+        {
+            font = MuseumUITheme.SansBoldFont ?? MuseumUITheme.SansFont,
+            fontSize = 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0),
+            contentOffset = new Vector2(0f, -1f)
+        };
+        MuseumUITheme.SetAllTextStates(tileDeleteConfirmStyle, Color.white);
     }
 
     void DrawMenu(float w, float h, Texture2D white)
@@ -968,7 +994,7 @@ public partial class RoomEditor
         bool showDel = Session.IsAdmin && !filesBusy && !string.IsNullOrEmpty(deletableModelPath) && !IsProtectedServerModel(deletableModelPath);
         string delKey = showDel ? ("tile_model:" + deletableModelPath) : null;
         bool delConfirm = showDel && confirmDeleteFileKey == delKey;
-        Rect delRect = new Rect(r.xMax - (delConfirm ? 30f : 24f), r.y + 4f, delConfirm ? 26f : 20f, 20f);
+        Rect delRect = new Rect(r.xMax - (delConfirm ? 30f : 26f), r.y + 4f, delConfirm ? 26f : 22f, 22f);
         bool overDel = showDel && delRect.Contains(Event.current.mousePosition);
         bool hover = enabled && !overDel && r.Contains(Event.current.mousePosition);
 
@@ -997,7 +1023,7 @@ public partial class RoomEditor
         bool delClicked = false;
         if (showDel)
         {
-            if (GUI.Button(delRect, delConfirm ? "?" : "×", delConfirm ? MuseumUITheme.ButtonDanger : filterStyle))
+            if (GUI.Button(delRect, delConfirm ? "?" : "×", delConfirm ? tileDeleteConfirmStyle : tileDeleteStyle))
             {
                 delClicked = true;
                 string capturedPath = deletableModelPath;

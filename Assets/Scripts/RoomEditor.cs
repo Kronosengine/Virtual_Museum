@@ -44,6 +44,14 @@ public partial class RoomEditor : MonoBehaviour
     private Vector3 grabStartPos;
     private Quaternion grabStartRot;
     private int grabStartFrame;
+    private bool grabManualRotated;
+    private bool grabHasSmooth;
+    private Vector3 grabSmoothPos;
+    private Vector3 grabSmoothNormal;
+    private readonly System.Collections.Generic.List<Collider> grabDisabledColliders = new System.Collections.Generic.List<Collider>();
+    private float rotSnapPauseLeft;
+    private int rotLastSign;
+    private int rotLastSnappedQuarter = -999;
     private int lastDeleteFrame = -1;
     private bool dirty;
     private bool reloading;
@@ -129,6 +137,7 @@ public partial class RoomEditor : MonoBehaviour
 
     void OnRoomChanged()
     {
+        RestoreGrabColliders();
         hovered = null;
         selected = null;
         grabbing = false;
@@ -136,6 +145,9 @@ public partial class RoomEditor : MonoBehaviour
         dragHold = false;
         dragCandidate = null;
         dirty = false;
+        rotSnapPauseLeft = 0f;
+        rotLastSign = 0;
+        rotLastSnappedQuarter = -999;
         if (inspectorOpen) CloseInspector(false);
         if (freeFlySetup)
         {
@@ -474,6 +486,46 @@ public partial class RoomEditor : MonoBehaviour
         return ro != null && ro.data != null && string.IsNullOrEmpty(ro.data.anchor);
     }
 
+    void DisableGrabColliders(RoomObject ro)
+    {
+        RestoreGrabColliders();
+        if (ro == null) return;
+        foreach (Collider c in ro.GetComponentsInChildren<Collider>(true))
+        {
+            if (c != null && c.enabled)
+            {
+                c.enabled = false;
+                grabDisabledColliders.Add(c);
+            }
+        }
+    }
+
+    void RestoreGrabColliders()
+    {
+        for (int i = 0; i < grabDisabledColliders.Count; i++)
+        {
+            if (grabDisabledColliders[i] != null)
+                grabDisabledColliders[i].enabled = true;
+        }
+        grabDisabledColliders.Clear();
+    }
+
+    static bool IsWallMountable(RoomObject ro, out bool frontIsNegZ)
+    {
+        frontIsNegZ = false;
+        if (ro == null || ro.data == null) return false;
+        string sp = ro.data.GetSpecialType();
+        if (sp == "canvas") { frontIsNegZ = true; return true; }
+        if (sp == "tv_screen") { frontIsNegZ = false; return true; }
+        if (string.Equals(ro.data.type, "portal", System.StringComparison.OrdinalIgnoreCase))
+        {
+            bool isFramed = !string.IsNullOrEmpty(ro.data.model) && ro.data.model.IndexOf("Framed_Painting", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            frontIsNegZ = isFramed;
+            return true;
+        }
+        return false;
+    }
+
     void BeginGrab()
     {
         if (selected == null) return;
@@ -482,12 +534,33 @@ public partial class RoomEditor : MonoBehaviour
         grabStartPos = selected.transform.position;
         grabStartRot = selected.transform.rotation;
         grabStartFrame = Time.frameCount;
+        grabManualRotated = false;
+        grabHasSmooth = false;
+        DisableGrabColliders(selected);
+    }
+
+    void EndGrab(bool markIfMoved)
+    {
+        bool wasNew = grabIsNew;
+        grabbing = false;
+        grabIsNew = false;
+        dragHold = false;
+        grabHasSmooth = false;
+        RestoreGrabColliders();
+        Physics.SyncTransforms();
+        if (markIfMoved && (wasNew || (selected != null && ((selected.transform.position - grabStartPos).sqrMagnitude > 1e-6f || Quaternion.Angle(selected.transform.rotation, grabStartRot) > 0.05f))))
+        {
+            MarkDirty();
+            if (loader != null) loader.RefreshReflections();
+        }
     }
 
     void CancelGrab()
     {
         grabbing = false;
         dragHold = false;
+        grabHasSmooth = false;
+        RestoreGrabColliders();
         if (grabIsNew)
         {
             // новый предмет из каталога: отмена = не ставить его вовсе
@@ -508,9 +581,11 @@ public partial class RoomEditor : MonoBehaviour
     {
         if (selected == null || cam == null)
         {
+            RestoreGrabColliders();
             grabbing = false;
             grabIsNew = false;
             dragHold = false;
+            grabHasSmooth = false;
             return;
         }
 
@@ -522,22 +597,12 @@ public partial class RoomEditor : MonoBehaviour
             bool drop = dragHold ? Input.GetMouseButtonUp(0) : Input.GetMouseButtonDown(0);
             if (drop)
             {
-                bool wasNew = grabIsNew;
-                grabbing = false;
-                grabIsNew = false;
-                dragHold = false;
-                Physics.SyncTransforms();
-                // Просто клик по объекту без сдвига не считается правкой
-                if (wasNew || (selected != null && (selected.transform.position - grabStartPos).sqrMagnitude > 1e-6f))
-                {
-                    MarkDirty();
-                    if (loader != null) loader.RefreshReflections();
-                }
+                EndGrab(true);
                 return;
             }
         }
 
-        // Ищем поверхность, на которую смотрит прицел (сам объект, игрока и невидимые зоны пропускаем)
+        // Ищем поверхность, на которую смотрит прицел (коллайдеры самого объекта отключены на время переноса)
         RaycastHit[] hits = Physics.RaycastAll(cam.position, cam.forward, selectDistance, ~0, QueryTriggerInteraction.Ignore);
         if (hits.Length == 0) return;
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
@@ -559,25 +624,73 @@ public partial class RoomEditor : MonoBehaviour
 
         if (!IsFinite(found.point) || !IsFinite(found.normal) || found.normal.sqrMagnitude < 1e-6f) return;
 
-        Bounds b0;
-        if (!TryGetBounds(selected, out b0)) return;
+        Vector3 rawN = found.normal.normalized;
+        bool isWallHit = Mathf.Abs(rawN.y) < 0.55f;
+        bool wallObj = IsWallMountable(selected, out bool frontIsNegZ);
 
-        // Ставим объект так, чтобы он касался поверхности (пол, стена, потолок), а не врастал в неё.
-        // TryGetBounds считает актуальный AABB по живым матрицам Transform (без лага PhysX),
-        // поэтому delta никогда не копит ошибку между тиками FixedUpdate и предмет не мерцает и не улетает в NaN.
+        // На стенах стабилизируем нормаль горизонтально, чтобы скосы молдингов/камня не подбрасывали объект в воздух
+        Vector3 n = rawN;
+        if (isWallHit)
+        {
+            Vector3 horizN = new Vector3(rawN.x, 0f, rawN.z);
+            if (horizN.sqrMagnitude > 1e-4f)
+            {
+                n = horizN.normalized;
+                // Притягиваем к ровным осям (±X / ±Z), если стена почти ортогональна (в пределах 7°)
+                if (Mathf.Abs(n.x) > 0.992f) n = new Vector3(Mathf.Sign(n.x), 0f, 0f);
+                else if (Mathf.Abs(n.z) > 0.992f) n = new Vector3(0f, 0f, Mathf.Sign(n.z));
+            }
+        }
+        else if (rawN.y > 0.85f)
+        {
+            n = Vector3.up;
+        }
+
+        if (!grabHasSmooth)
+            grabSmoothNormal = n;
+        else
+            grabSmoothNormal = Vector3.Slerp(grabSmoothNormal, n, Mathf.Min(1f, Time.unscaledDeltaTime * 20f)).normalized;
+
         Transform t = selected.transform;
-        Vector3 delta = b0.center - t.position;
-        Vector3 n = found.normal.normalized;
-        float d = Mathf.Abs(n.x) * b0.extents.x + Mathf.Abs(n.y) * b0.extents.y + Mathf.Abs(n.z) * b0.extents.z;
-        Vector3 center = found.point + n * (d + 0.005f);
-        Vector3 targetPos = center - delta + Vector3.up * heightOffset;
+
+        // Для картин и ТВ при наведении на стену автоматически разворачиваем их плоско к стене
+        // (если пользователь не начал вручную крутить Q/E)
+        if (wallObj && isWallHit && !grabManualRotated)
+        {
+            Vector3 lookDir = frontIsNegZ ? -grabSmoothNormal : grabSmoothNormal;
+            if (lookDir.sqrMagnitude > 1e-4f)
+            {
+                Quaternion targetRot = Quaternion.LookRotation(lookDir, Vector3.up);
+                t.rotation = grabHasSmooth
+                    ? Quaternion.Slerp(t.rotation, targetRot, Mathf.Min(1f, Time.unscaledDeltaTime * 22f))
+                    : targetRot;
+            }
+        }
+
+        // Вычисляем точное касание поверхности по проекции реальных углов OBB (без раздутия мирового AABB!)
+        if (!TryGetSurfacePlacement(selected, n, out Vector3 boundsCenter, out float minProjAlongN))
+            return;
+
+        Vector3 delta = boundsCenter - t.position;
+        Vector3 lateralDelta = delta - n * Vector3.Dot(delta, n);
+        Vector3 targetPos = found.point - lateralDelta + n * (-minProjAlongN + 0.008f) + Vector3.up * heightOffset;
 
         if (!IsFinite(targetPos)) return;
         float maxRange = selectDistance + 50f;
         if ((targetPos - cam.position).sqrMagnitude > maxRange * maxRange) return;
 
-        t.position = targetPos;
-        Physics.SyncTransforms();
+        if (!grabHasSmooth)
+        {
+            grabSmoothPos = targetPos;
+            grabHasSmooth = true;
+        }
+        else
+        {
+            float blend = Mathf.Min(1f, Time.unscaledDeltaTime * 26f);
+            grabSmoothPos = Vector3.Lerp(grabSmoothPos, targetPos, blend);
+        }
+
+        t.position = grabSmoothPos;
     }
 
     void HandleObjectKeys()
@@ -603,16 +716,84 @@ public partial class RoomEditor : MonoBehaviour
 
         if (Input.GetKeyDown(KeyCode.G))
         {
-            if (grabbing) { grabbing = false; grabIsNew = false; dragHold = false; Physics.SyncTransforms(); MarkDirty(); }
+            if (grabbing) EndGrab(true);
             else BeginGrab();
         }
 
+        // Вращение Q / E с магнитной остановкой на 0.5 сек каждые 90° (0°, 90°, 180°, 270°)
         float rot = (Input.GetKey(KeyCode.E) ? 1f : 0f) - (Input.GetKey(KeyCode.Q) ? 1f : 0f);
-        if (rot != 0f)
+        if (rot == 0f)
         {
-            t.Rotate(0f, rot * (fine ? 20f : 90f) * dt, 0f, Space.World);
-            transformed = true;
-            MarkDirty();
+            rotSnapPauseLeft = 0f;
+            rotLastSign = 0;
+            rotLastSnappedQuarter = -999;
+        }
+        else
+        {
+            if (grabbing) grabManualRotated = true;
+            int sign = rot > 0f ? 1 : -1;
+            if (sign != rotLastSign)
+            {
+                rotSnapPauseLeft = 0f;
+                rotLastSnappedQuarter = -999;
+                rotLastSign = sign;
+            }
+
+            if (rotSnapPauseLeft > 0f)
+            {
+                rotSnapPauseLeft -= dt;
+            }
+            else
+            {
+                float curYaw = Mathf.Repeat(t.eulerAngles.y, 360f);
+                float step = rot * (fine ? 20f : 90f) * dt;
+                float nextYaw = curYaw + step;
+                bool snapped = false;
+
+                if (sign > 0)
+                {
+                    int nextQ = Mathf.FloorToInt((curYaw + 0.01f) / 90f) + 1;
+                    float targetDeg = nextQ * 90f;
+                    int qMod = ((nextQ % 4) + 4) % 4;
+                    if (nextYaw >= targetDeg && qMod != rotLastSnappedQuarter)
+                    {
+                        Vector3 eu = t.eulerAngles;
+                        eu.y = qMod * 90f;
+                        t.eulerAngles = eu;
+                        rotSnapPauseLeft = 0.5f;
+                        rotLastSnappedQuarter = qMod;
+                        snapped = true;
+                    }
+                }
+                else
+                {
+                    int prevQ = Mathf.CeilToInt((curYaw - 0.01f) / 90f) - 1;
+                    float targetDeg = prevQ * 90f;
+                    int qMod = ((prevQ % 4) + 4) % 4;
+                    if (nextYaw <= targetDeg && qMod != rotLastSnappedQuarter)
+                    {
+                        Vector3 eu = t.eulerAngles;
+                        eu.y = qMod * 90f;
+                        t.eulerAngles = eu;
+                        rotSnapPauseLeft = 0.5f;
+                        rotLastSnappedQuarter = qMod;
+                        snapped = true;
+                    }
+                }
+
+                if (!snapped)
+                {
+                    t.Rotate(0f, step, 0f, Space.World);
+                    if (rotLastSnappedQuarter >= 0)
+                    {
+                        float distFromSnap = Mathf.Abs(Mathf.DeltaAngle(t.eulerAngles.y, rotLastSnappedQuarter * 90f));
+                        if (distFromSnap > 5f) rotLastSnappedQuarter = -999;
+                    }
+                }
+
+                transformed = true;
+                MarkDirty();
+            }
         }
 
         float up = (Input.GetKey(KeyCode.R) ? 1f : 0f) - (Input.GetKey(KeyCode.F) ? 1f : 0f);
@@ -672,7 +853,7 @@ public partial class RoomEditor : MonoBehaviour
             }
         }
 
-        if (transformed) Physics.SyncTransforms();
+        if (transformed && !grabbing) Physics.SyncTransforms();
     }
 
     void DeleteSelected()
@@ -684,6 +865,7 @@ public partial class RoomEditor : MonoBehaviour
             return;
         }
 
+        RestoreGrabColliders();
         grabbing = false;
         grabIsNew = false;
         loader.RemoveObject(selected);
@@ -755,6 +937,83 @@ public partial class RoomEditor : MonoBehaviour
             && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
     }
 
+    // Точное вычисление центра объекта и минимальной проекции всех его углов вдоль нормали поверхности n
+    // (учитывает реальный поворот OBB — плоская картина на стене под любым углом прилегает вплотную)
+    static bool TryGetSurfacePlacement(RoomObject ro, Vector3 n, out Vector3 boundsCenter, out float minProjAlongN)
+    {
+        boundsCenter = Vector3.zero;
+        minProjAlongN = 0f;
+        if (ro == null) return false;
+
+        Transform rootT = ro.transform;
+        Vector3 origin = rootT.position;
+        Bounds b = new Bounds();
+        bool has = false;
+        float minDot = float.PositiveInfinity;
+
+        BoxCollider[] boxes = ro.GetComponentsInChildren<BoxCollider>(true);
+        for (int idx = 0; idx < boxes.Length; idx++)
+        {
+            BoxCollider col = boxes[idx];
+            if (col == null) continue;
+            Vector3 c = col.center;
+            Vector3 e = col.size * 0.5f;
+            if (!IsFinite(c) || !IsFinite(e)) continue;
+
+            Transform ct = col.transform;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new Vector3(
+                    c.x + ((i & 1) != 0 ? e.x : -e.x),
+                    c.y + ((i & 2) != 0 ? e.y : -e.y),
+                    c.z + ((i & 4) != 0 ? e.z : -e.z));
+                Vector3 pt = ct.TransformPoint(corner);
+                if (!IsFinite(pt)) continue;
+
+                if (!has) { b = new Bounds(pt, Vector3.zero); has = true; }
+                else b.Encapsulate(pt);
+                float d = Vector3.Dot(pt - origin, n);
+                if (d < minDot) minDot = d;
+            }
+        }
+
+        if (!has)
+        {
+            MeshFilter[] filters = ro.GetComponentsInChildren<MeshFilter>(true);
+            for (int idx = 0; idx < filters.Length; idx++)
+            {
+                MeshFilter mf = filters[idx];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Vector3 c = mb.center;
+                Vector3 e = mb.extents;
+                if (!IsFinite(c) || !IsFinite(e)) continue;
+
+                Transform mt = mf.transform;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = new Vector3(
+                        c.x + ((i & 1) != 0 ? e.x : -e.x),
+                        c.y + ((i & 2) != 0 ? e.y : -e.y),
+                        c.z + ((i & 4) != 0 ? e.z : -e.z));
+                    Vector3 pt = mt.TransformPoint(corner);
+                    if (!IsFinite(pt)) continue;
+
+                    if (!has) { b = new Bounds(pt, Vector3.zero); has = true; }
+                    else b.Encapsulate(pt);
+                    float d = Vector3.Dot(pt - origin, n);
+                    if (d < minDot) minDot = d;
+                }
+            }
+        }
+
+        if (!has || !IsFinite(b.center) || !IsFinite(b.extents) || float.IsInfinity(minDot)) return false;
+        if (b.extents.sqrMagnitude > 1000f * 1000f) return false;
+        boundsCenter = b.center;
+        minProjAlongN = minDot;
+        return true;
+    }
+
     // Точный мировой AABB по текущему Transform (без зависимости от устаревающего кэша Collider.bounds при AutoSyncTransforms = false)
     static bool TryGetBounds(RoomObject ro, out Bounds b)
     {
@@ -767,7 +1026,7 @@ public partial class RoomEditor : MonoBehaviour
         for (int idx = 0; idx < boxes.Length; idx++)
         {
             BoxCollider col = boxes[idx];
-            if (col == null || !col.enabled) continue;
+            if (col == null) continue;
             Vector3 c = col.center;
             Vector3 e = col.size * 0.5f;
             if (!IsFinite(c) || !IsFinite(e)) continue;

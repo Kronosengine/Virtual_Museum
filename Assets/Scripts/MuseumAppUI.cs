@@ -870,9 +870,31 @@ public class MuseumAppUI : MonoBehaviour
         Rect rMin = new Rect(xRight - winSz, winY, winSz, winSz);
         xRight = rMin.x - 14f;
 
-        if (GUI.Button(rMin, "—", winBtnStyle)) Defer(WindowControlButtons.MinimizeWindow);
-        if (GUI.Button(rFull, "□", winBtnStyle)) Defer(WindowControlButtons.ToggleFullscreen);
+        if (GUI.Button(rMin, "", winBtnStyle)) Defer(WindowControlButtons.MinimizeWindow);
+        if (GUI.Button(rFull, "", winBtnStyle)) Defer(WindowControlButtons.ToggleFullscreen);
         if (GUI.Button(rExit, "✕", MuseumUITheme.ButtonDanger)) Defer(WindowControlButtons.QuitApplication);
+
+        if (Event.current.type == EventType.Repaint)
+        {
+            Color prevC = GUI.color;
+            GUI.color = MuseumUITheme.InkGraphite;
+            Texture2D px = Texture2D.whiteTexture;
+
+            // Чёткая горизонтальная черта «Свернуть» строго по центру
+            float minW = 12f, minH = 2f;
+            GUI.DrawTexture(new Rect(Mathf.Round(rMin.center.x - minW * 0.5f), Mathf.Round(rMin.center.y - minH * 0.5f), minW, minH), px);
+
+            // Чёткий квадрат «Развернуть» ровно того же визуального веса (12×12, толщина 2px)
+            float sq = 12f, st = 2f;
+            float sx = Mathf.Round(rFull.center.x - sq * 0.5f);
+            float sy = Mathf.Round(rFull.center.y - sq * 0.5f);
+            GUI.DrawTexture(new Rect(sx, sy, sq, st), px);
+            GUI.DrawTexture(new Rect(sx, sy + sq - st, sq, st), px);
+            GUI.DrawTexture(new Rect(sx, sy, st, sq), px);
+            GUI.DrawTexture(new Rect(sx + sq - st, sy, st, sq), px);
+
+            GUI.color = prevC;
+        }
 
         // Переключатель профиля (ВК-формат)
         string profileLabel = $"{Truncate(GetUserData.UserData.name, 16)} [{ShortRole()}]  ▾";
