@@ -134,7 +134,7 @@ export async function MediaRoutes(fastify: FastifyInstance) {
     fastify.get('/getLightingPresets', async (_request, reply) => {
         const presetsPath = nodePath.join(FILES_DIR, 'lighting_presets.json');
         try {
-            const raw = await fs.readFile(presetsPath, 'utf8');
+            const raw = (await fs.readFile(presetsPath, 'utf8')).replace(/^\uFEFF/, '');
             return reply.code(200).type('application/json').send(raw);
         } catch (err: any) {
             if (err?.code === 'ENOENT') return reply.code(200).send({});
@@ -146,7 +146,7 @@ export async function MediaRoutes(fastify: FastifyInstance) {
     fastify.get('/getMuseumConfig', async (_request, reply) => {
         const cfgPath = nodePath.join(FILES_DIR, 'museum_config.json');
         try {
-            const raw = await fs.readFile(cfgPath, 'utf8');
+            const raw = (await fs.readFile(cfgPath, 'utf8')).replace(/^\uFEFF/, '');
             return reply.code(200).type('application/json').send(raw);
         } catch (err: any) {
             if (err?.code === 'ENOENT') return reply.code(200).send({ startRoomId: 'hall' });
