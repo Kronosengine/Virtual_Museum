@@ -1,4 +1,5 @@
 import { Models } from "../services/work_with_models/models.ts";
+import { normalizeGlbForUnity } from "../services/work_with_models/glb_normalizer.ts";
 import type { FastifyInstance } from 'fastify';
 import { model_returns } from "../returns/return_types.ts";
 import fs from 'node:fs';
@@ -145,6 +146,21 @@ export async function ModelsRoutes(fastify: FastifyInstance) {
             }
             uploadedPath = result.path;
             uploadedModelPath = result.modelPath;
+
+            // Автоматически распаковываем Meshopt/Draco/Quantization и нормализуем миниатюрные AI-комнаты (Tripo3D и т.д.)
+            if (uploadedPath) {
+                const cleanRel = uploadedPath.replace(/^\/?models\//i, '');
+                const diskPath = nodePath.resolve(modelsRoot, cleanRel);
+                const isRoom = (folder || '').toLowerCase() === 'rooms';
+                try {
+                    const norm = await normalizeGlbForUnity(diskPath, isRoom);
+                    if (norm.normalized) {
+                        fastify.log.info({ uploadedPath, norm }, '[uploadModel] Auto-normalized GLB for Unity glTFast');
+                    }
+                } catch (normErr: any) {
+                    fastify.log.warn({ uploadedPath, err: normErr?.message }, '[uploadModel] GLB normalize skipped');
+                }
+            }
         }
 
         if (count === 0) {
