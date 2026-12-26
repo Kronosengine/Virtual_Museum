@@ -1,5 +1,6 @@
 import { Models } from "../services/work_with_models/models.ts";
 import { normalizeGlbForUnity } from "../services/work_with_models/glb_normalizer.ts";
+import { ensureRoomKeyInDb, removeRoomKeyFromDb } from "../services/personal_account/room_keys.ts";
 import type { FastifyInstance } from 'fastify';
 import { model_returns } from "../returns/return_types.ts";
 import fs from 'node:fs';
@@ -110,6 +111,7 @@ export async function ModelsRoutes(fastify: FastifyInstance) {
             if (!deleted) {
                 return reply.code(404).send({ ok: false, err: model_returns.errorDataFormat });
             }
+            await removeRoomKeyFromDb(name);
             return reply.code(200).send({ ok: true });
         } catch (err: any) {
             fastify.log.error({ err }, '[deleteJSON error]');
@@ -177,6 +179,7 @@ export async function ModelsRoutes(fastify: FastifyInstance) {
         let count = 0;
         for await (const file of request.files()) {
             count++;
+            const origName = file.filename;
             const result = await Models.LoadModelFile({ data: file, fileType: '.json' });
             if (!result.ok) {
                 for await (const rest of request.files()) {
@@ -187,6 +190,8 @@ export async function ModelsRoutes(fastify: FastifyInstance) {
                     res: result.res,
                 });
             }
+            // Сразу регистрируем ключ доступа EDIT_ROOM_<ID> в БД, чтобы админ мог выдавать его модераторам
+            await ensureRoomKeyInDb(origName);
         }
 
         if (count === 0) {
