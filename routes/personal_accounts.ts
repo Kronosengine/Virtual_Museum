@@ -125,7 +125,7 @@ export async function PersonalRoutes(fastify: FastifyInstance) {
                 res: null
             })
         }
-        return reply.code(400).send({
+        return reply.code(200).send({
             ok: true,
             err: null,
             res: result.res
@@ -245,7 +245,7 @@ export async function PersonalRoutes(fastify: FastifyInstance) {
     fastify.post<{Body: UserBan}>("/ban", async (request, reply) => {
         const {email, isBan} = request.body ?? {};
         console.log(isBan);
-        if (typeof(email) !== 'string' || !EMAIL_RE.test(email) || isBan === null) {
+        if (typeof(email) !== 'string' || !EMAIL_RE.test(email) || typeof isBan !== 'boolean') {
             return reply.status(400).send({
                 ok: false,
                 res: admin_window.errorDataFormat,

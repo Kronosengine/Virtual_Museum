@@ -221,9 +221,10 @@ def main():
         export_jpeg_quality=85,
     )
     try:
-        bpy.ops.export_scene.gltf(**export_kwargs)
-    except TypeError:
-        # Fallback for older Blender 3.x where export_jpeg_quality may not exist
+        valid_props = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
+        filtered_kwargs = {k: v for k, v in export_kwargs.items() if k in valid_props}
+        bpy.ops.export_scene.gltf(**filtered_kwargs)
+    except Exception:
         export_kwargs.pop("export_jpeg_quality", None)
         bpy.ops.export_scene.gltf(**export_kwargs)
 

@@ -45,7 +45,7 @@ export class Models {
         const pathArr = path.split('/');
         const fileName = pathArr[pathArr.length - 1];
         const fileNameArr = fileName.split('.');
-        if (fileNameArr[fileNameArr.length - 1] !== "glb") {
+        if ((fileNameArr[fileNameArr.length - 1] || '').toLowerCase() !== "glb") {
             return model_returns.errorDataFormat;
         }
         return null;
@@ -139,6 +139,7 @@ export class Models {
     }
 
     public static async DeleteJson(name: string): Promise<boolean> {
+        if (SYSTEM_JSON_NAMES.has(name.toLowerCase())) return false;
         const full = path.join(LOAD_JSON_PATH, name);
         try {
             await fs.access(full);

@@ -3,6 +3,7 @@ import { NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dequantize, center } from '@gltf-transform/functions';
 import { MeshoptDecoder } from 'meshoptimizer';
+// @ts-ignore draco3dgltf ships untyped CommonJS/ESM glue
 import draco3d from 'draco3dgltf';
 
 const UNSUPPORTED_IN_UNITY = new Set([

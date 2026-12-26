@@ -268,8 +268,12 @@ export async function MediaRoutes(fastify: FastifyInstance) {
             return reply.code(400).send({ ok: false, res: 'Можно удалять только .glb файлы' });
         }
         const lowerClean = clean.toLowerCase();
-        if (lowerClean === 'rooms/hall.glb') {
-            return reply.code(400).send({ ok: false, res: 'Базовую модель hall.glb удалять нельзя' });
+        const baseFile = nodePath.basename(lowerClean);
+        if (lowerClean === 'rooms/hall.glb'
+            || baseFile === 'framed_painting.glb'
+            || baseFile === 'lectern_book.glb'
+            || baseFile === 'museum_door.glb') {
+            return reply.code(400).send({ ok: false, res: 'Системную базовую модель удалять нельзя' });
         }
         const full = nodePath.resolve(MODELS_ROOT, clean);
         if (!full.startsWith(MODELS_ROOT + nodePath.sep)) {
