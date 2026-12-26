@@ -25,6 +25,7 @@ public class FirstPersonController : MonoBehaviour
     public bool IsCrouching { get; private set; }
     public float CurrentMoveSpeed { get; private set; }
     public static System.Func<bool> ExternalModalCheck;
+    public static System.Func<bool> ExternalPointerOverUI;
 
     private CharacterController controller;
     private float verticalVelocity;
@@ -104,7 +105,8 @@ public class FirstPersonController : MonoBehaviour
         // Esc - освободить курсор, клик - снова захватить
         if (Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
         if (Input.GetMouseButtonDown(0) && (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
-            && !(EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())) LockCursor(true);
+            && !(EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            && !(ExternalPointerOverUI != null && ExternalPointerOverUI())) LockCursor(true);
 
         if (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
         {

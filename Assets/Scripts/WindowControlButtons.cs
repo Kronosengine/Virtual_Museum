@@ -26,8 +26,8 @@ public class WindowControlButtons : MonoBehaviour
     private const int SW_MINIMIZE = 6;
 #endif
 
-    private int savedWindowW = 1280;
-    private int savedWindowH = 720;
+    private static int savedWindowW = 1280;
+    private static int savedWindowH = 720;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
@@ -92,7 +92,7 @@ public class WindowControlButtons : MonoBehaviour
     }
 
     // — Свернуть окно
-    void OnMinimizeClick()
+    public static void MinimizeWindow()
     {
         ClearButtonFocus();
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
@@ -104,7 +104,7 @@ public class WindowControlButtons : MonoBehaviour
     }
 
     // □ Развернуть на весь экран / оконный режим
-    void OnToggleFullscreenClick()
+    public static void ToggleFullscreen()
     {
         ClearButtonFocus();
 #if UNITY_EDITOR
@@ -139,7 +139,7 @@ public class WindowControlButtons : MonoBehaviour
     }
 
     // ✕ Закрыть приложение (в Unity Editor — выйти из Play Mode)
-    void OnExitClick()
+    public static void QuitApplication()
     {
 #if UNITY_EDITOR
         EditorApplication.isPlaying = false;
@@ -147,4 +147,8 @@ public class WindowControlButtons : MonoBehaviour
         Application.Quit();
 #endif
     }
+
+    void OnMinimizeClick() => MinimizeWindow();
+    void OnToggleFullscreenClick() => ToggleFullscreen();
+    void OnExitClick() => QuitApplication();
 }

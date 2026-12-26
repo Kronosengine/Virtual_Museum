@@ -41,11 +41,16 @@ public static class MuseumUITheme
     public static GUIStyle ButtonFilterActive { get; private set; }
     public static GUIStyle ButtonDanger { get; private set; }
     public static GUIStyle TextFieldDark { get; private set; }
+    public static GUIStyle TextAreaDark { get; private set; }
     public static GUIStyle TileTitle { get; private set; }
     public static GUIStyle TileBig { get; private set; }
     public static GUIStyle ParchmentTitle { get; private set; }
     public static GUIStyle ParchmentBody { get; private set; }
     public static GUIStyle ParchmentHint { get; private set; }
+    public static GUIStyle BrandTitle { get; private set; }
+    public static GUIStyle TopBarLabel { get; private set; }
+    public static GUIStyle ErrorLabel { get; private set; }
+    public static GUIStyle BadgeText { get; private set; }
 
     public static void EnsureInitialized()
     {
@@ -104,6 +109,32 @@ public static class MuseumUITheme
         TextFieldDark.hover.textColor = CreamText;
         TextFieldDark.border = new RectOffset(4, 4, 4, 4);
 
+        TextAreaDark = new GUIStyle(GUI.skin.textArea)
+        {
+            fontSize = 15,
+            wordWrap = true,
+            padding = new RectOffset(10, 10, 8, 8)
+        };
+        TextAreaDark.normal.background = fieldTex;
+        TextAreaDark.focused.background = fieldTex;
+        TextAreaDark.hover.background = fieldTex;
+        TextAreaDark.normal.textColor = CreamText;
+        TextAreaDark.focused.textColor = Color.white;
+        TextAreaDark.hover.textColor = CreamText;
+        TextAreaDark.border = new RectOffset(4, 4, 4, 4);
+
+        BrandTitle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, wordWrap = false };
+        BrandTitle.normal.textColor = GoldText;
+
+        TopBarLabel = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Normal, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
+        TopBarLabel.normal.textColor = MutedCream;
+
+        ErrorLabel = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, wordWrap = true };
+        ErrorLabel.normal.textColor = AccentWarn;
+
+        BadgeText = new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false };
+        BadgeText.normal.textColor = CreamText;
+
         TileTitle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
         TileTitle.normal.textColor = CreamText;
 
@@ -142,6 +173,53 @@ public static class MuseumUITheme
     }
 
     // ---------- рисование рамок в стиле дерева и латуни ----------
+
+    public static void DrawTopBarBackground(Rect r)
+    {
+        EnsureInitialized();
+        Texture2D white = Texture2D.whiteTexture;
+
+        // Мягкая тень под шапкой
+        GUI.color = new Color(0f, 0f, 0f, 0.36f);
+        GUI.DrawTexture(new Rect(r.x, r.yMax, r.width, 5f), white);
+
+        // Текстура тёмного ореха (тайлинг — никогда не растягивается даже на 21:9 и 4K!)
+        GUI.color = new Color(1f, 1f, 1f, 0.96f);
+        GUI.DrawTextureWithTexCoords(r, woodTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
+
+        // Тонкий верхний блик и двойной латунный кант снизу
+        GUI.color = new Color(BrassBright.r, BrassBright.g, BrassBright.b, 0.25f);
+        GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1f), white);
+        GUI.color = BrassMid;
+        GUI.DrawTexture(new Rect(r.x, r.yMax - 2f, r.width, 2f), white);
+        GUI.color = new Color(0.06f, 0.03f, 0.015f, 1f);
+        GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), white);
+        GUI.color = Color.white;
+    }
+
+    public static void DrawSubCard(Rect r, float alpha = 0.92f)
+    {
+        EnsureInitialized();
+        Texture2D white = Texture2D.whiteTexture;
+        GUI.color = new Color(0.115f, 0.068f, 0.038f, alpha);
+        GUI.DrawTexture(r, white);
+        DrawOutline(r, 1f, new Color(BrassMid.r, BrassMid.g, BrassMid.b, 0.65f * alpha));
+        GUI.color = Color.white;
+    }
+
+    public static void DrawPillBadge(Rect r, string text, Color fillColor, Color textColor)
+    {
+        EnsureInitialized();
+        Texture2D white = Texture2D.whiteTexture;
+        GUI.color = fillColor;
+        GUI.DrawTexture(r, white);
+        DrawOutline(r, 1f, new Color(BrassBright.r, BrassBright.g, BrassBright.b, 0.55f));
+        Color prev = BadgeText.normal.textColor;
+        BadgeText.normal.textColor = textColor;
+        GUI.color = Color.white;
+        GUI.Label(r, text, BadgeText);
+        BadgeText.normal.textColor = prev;
+    }
 
     public static void DrawWoodPanel(Rect r, float alpha = 0.96f, bool cornerBrackets = true)
     {

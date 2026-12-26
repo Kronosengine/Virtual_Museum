@@ -220,6 +220,8 @@ public partial class RoomEditor : MonoBehaviour
             a();
         }
 
+        if (MuseumAppUI.BlocksGameplayInput || ServerLoadingUI.IsFullCoverActive) return;
+
         if (Input.GetKeyDown(toggleKey))
         {
             if (menuOpen) { CloseMenu(); Exit(); }
@@ -787,6 +789,7 @@ public partial class RoomEditor : MonoBehaviour
 
     void OnGUI()
     {
+        if (ServerLoadingUI.IsFullCoverActive) return;
         EnsureStyles();
         float w = Screen.width, h = Screen.height;
         Texture2D white = Texture2D.whiteTexture;

@@ -590,7 +590,7 @@ public class BilliardPlayerController : MonoBehaviour
 
     void OnGUI()
     {
-        if (RoomEditor.Active) return;
+        if (RoomEditor.Active || ServerLoadingUI.IsFullCoverActive) return;
         MuseumUITheme.EnsureInitialized();
 
         float w = Screen.width;
