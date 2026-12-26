@@ -268,9 +268,19 @@ public class RoomLoader : MonoBehaviour
         }
     }
 
-    // Окружение комнаты: либо одна большая модель (.glb), либо простые пол и стены из JSON
+    // Окружение комнаты: параметрический конструктор, 3D-модель (.glb) или простые пол и стены из JSON
     async Task BuildEnvironment(RoomData d, Transform root)
     {
+        if (d.isParametric)
+        {
+            Transform pRoot = await ParametricRoomBuilder.BuildAsync(d, root);
+            if (pRoot != null)
+            {
+                roomModelRoot = pRoot;
+                return;
+            }
+        }
+
         if (!string.IsNullOrEmpty(d.roomModel))
         {
             bool ok = await SpawnRoomModel(d, root);
@@ -279,6 +289,22 @@ public class RoomLoader : MonoBehaviour
         }
 
         if (root != null) BuildShell(d, root);
+    }
+
+    // Мгновенно пересобирает параметрическую комнату (покраска стен, текстуры, окна, размеры) без перезагрузки объектов!
+    public async Task RebuildParametricEnvironmentAsync()
+    {
+        if (Data == null || !Data.isParametric || roomRoot == null) return;
+        if (roomModelRoot != null)
+        {
+            Destroy(roomModelRoot.gameObject);
+            roomModelRoot = null;
+        }
+        Transform pRoot = await ParametricRoomBuilder.BuildAsync(Data, roomRoot);
+        if (pRoot == null) return;
+        roomModelRoot = pRoot;
+        Physics.SyncTransforms();
+        RefreshReflections();
     }
 
     async Task<bool> SpawnRoomModel(RoomData d, Transform root)
@@ -493,6 +519,31 @@ public class RoomLoader : MonoBehaviour
             return;
         }
 
+        // Спецобъекты с процедурным 3D-корпусом (ТВ-экран и 3D-мольберт)
+        string spType = o.GetSpecialType();
+        if (spType == "tv_screen")
+        {
+            GameObject tvGo = TVScreenController.BuildProceduralShell(string.IsNullOrEmpty(o.id) ? "tv_screen" : o.id);
+            tvGo.transform.SetParent(root, false);
+            ApplyTransform(tvGo.transform, o);
+            RoomLighting.EnableProbesOnRenderers(tvGo.transform, true);
+            tvGo.AddComponent<RoomObject>().data = o;
+            tvGo.AddComponent<TVScreenController>().Initialize(o);
+            Physics.SyncTransforms();
+            return;
+        }
+        if (spType == "easel")
+        {
+            GameObject easelGo = GalleryPropController.BuildProceduralEasel(string.IsNullOrEmpty(o.id) ? "easel" : o.id);
+            easelGo.transform.SetParent(root, false);
+            ApplyTransform(easelGo.transform, o);
+            RoomLighting.EnableProbesOnRenderers(easelGo.transform, true);
+            easelGo.AddComponent<RoomObject>().data = o;
+            easelGo.AddComponent<GalleryPropController>().Initialize(o, true);
+            Physics.SyncTransforms();
+            return;
+        }
+
         // Готовая мебель из кубов (table, chair, bench, pedestal, shelf)
         if (ProceduralShapes.IsProcedural(o.shape))
         {
@@ -561,25 +612,27 @@ public class RoomLoader : MonoBehaviour
 
         AddColliderFromBounds(go);            // считаем границы, пока трансформ единичный
         ApplyTransform(go.transform, o);
-        AttachSpecialModelComponents(go, o.model);
+        AttachSpecialModelComponents(go, o);
         RoomLighting.EnableProbesOnRenderers(go.transform, true);
         go.AddComponent<RoomObject>().data = o;
         Physics.SyncTransforms();
         return true;
     }
 
-    // Автоматически оживляет интерактивные .glb-модели с сервера (бильярдный стол и стойку с киями)
-    static void AttachSpecialModelComponents(GameObject go, string modelRel)
+    // Автоматически оживляет интерактивные .glb-модели с сервера (бильярд, стойка, картина-галерея, мольберт, ТВ)
+    static void AttachSpecialModelComponents(GameObject go, ObjectData o)
     {
-        if (go == null || string.IsNullOrEmpty(modelRel)) return;
+        if (go == null || o == null) return;
+        string sp = o.GetSpecialType();
+        string modelRel = o.model ?? "";
         string name = Path.GetFileNameWithoutExtension(modelRel.Replace('\\', '/')).ToLowerInvariant();
 
-        if (name.Contains("billiard") && name.Contains("table"))
+        if (sp == "billiard_table" || (name.Contains("billiard") && name.Contains("table")))
         {
             if (go.GetComponent<BilliardTableController>() == null)
                 go.AddComponent<BilliardTableController>();
         }
-        else if (name.Contains("cue") && name.Contains("rack"))
+        else if (sp == "cue_rack" || (name.Contains("cue") && name.Contains("rack")))
         {
             BilliardCueRack rack = go.GetComponent<BilliardCueRack>();
             if (rack == null) rack = go.AddComponent<BilliardCueRack>();
@@ -594,6 +647,18 @@ public class RoomLoader : MonoBehaviour
             }
             cues.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
             rack.rackCues = cues.ToArray();
+        }
+        else if (sp == "canvas" || sp == "easel")
+        {
+            GalleryPropController gal = go.GetComponent<GalleryPropController>();
+            if (gal == null) gal = go.AddComponent<GalleryPropController>();
+            gal.Initialize(o, sp == "easel");
+        }
+        else if (sp == "tv_screen")
+        {
+            TVScreenController tv = go.GetComponent<TVScreenController>();
+            if (tv == null) tv = go.AddComponent<TVScreenController>();
+            tv.Initialize(o);
         }
     }
 

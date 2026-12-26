@@ -96,6 +96,9 @@ public class ObjectData
             string n = Path.GetFileNameWithoutExtension(model.Replace('\\', '/')).ToLowerInvariant();
             if (n.Contains("billiard") && n.Contains("table")) return "billiard_table";
             if (n.Contains("cue") && n.Contains("rack")) return "cue_rack";
+            if (n.Contains("framed_painting")) return "canvas";
+            if (n.Contains("easel")) return "easel";
+            if (n.Contains("tv_screen")) return "tv_screen";
         }
         return "";
     }
@@ -157,7 +160,9 @@ public class ObjectData
     public bool IsExitBackPortal()
     {
         EnsureInteractionDefaults();
-        return string.IsNullOrEmpty(GetSpecialType())
+        string sp = GetSpecialType();
+        bool allowed = string.IsNullOrEmpty(sp) || sp == "canvas" || sp == "easel";
+        return allowed
             && eEnabled
             && string.Equals(eMode, "back", StringComparison.OrdinalIgnoreCase);
     }

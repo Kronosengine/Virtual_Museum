@@ -3,11 +3,11 @@ using System.Threading.Tasks;
 using UnityEngine;
 
 // Универсальное взаимодействие посетителя с объектами:
-// - Кнопка E: Телепорт (переход в конкретную комнату или возврат назад по стеку маршрута) / взять-поставить бильярдный кий
-// - Кнопка F: Контент (текстовое описание / картинка / видеоролик с сервера)
-// - Кнопка C: 3D-осмотр предмета в студийном окне (вращение 360° + зум)
-// В подсказке при наведении показываются ТОЛЬКО включённые у данного объекта кнопки.
-// Повесить на объект Player.
+// - Кнопка E: Телепорт (переход в комнату / возврат назад по стеку) / взять-поставить бильярдный кий
+// - Кнопка F: Контент (текстовое описание / картинка / видеоролик / полноэкранный просмотр ТВ и холста)
+// - Кнопка C: 3D-осмотр предмета в солнечной студии (вращение 360° + зум)
+// - Кнопки Q / ← и →: переключение слайдов у спецобъектов-галерей (мольберт / картина в режиме «Карусель»)
+// Подсказки управления отображаются справа снизу в стиле минималистичного Cassette Futurism.
 public class Interactor : MonoBehaviour
 {
     [Header("Настройки")]
@@ -38,8 +38,9 @@ public class Interactor : MonoBehaviour
     private int enableMovementAtFrame;
     private bool relockCursorAfterClose;
     private readonly Dictionary<string, string> textCache = new Dictionary<string, string>();
+    private readonly List<MuseumUITheme.ControlHint> activeHints = new List<MuseumUITheme.ControlHint>(6);
 
-    private GUIStyle promptStyle, titleStyle, textStyle, toastStyle, hintStyle;
+    private GUIStyle titleStyle, textStyle, hintStyle;
 
     void Start()
     {
@@ -90,7 +91,7 @@ public class Interactor : MonoBehaviour
             if (flat.magnitude <= reach)
             {
                 RoomObject ro = hit.collider.GetComponentInParent<RoomObject>();
-                if (ro != null && ro.data != null && (IsUsable(ro.data) || ro.GetComponentInChildren<BilliardCueRack>() != null))
+                if (ro != null && ro.data != null && IsInteractableObject(ro))
                     looked = ro;
             }
         }
@@ -106,13 +107,59 @@ public class Interactor : MonoBehaviour
             return;
         }
 
+        // 2. Спецобъект: ТВ-экран (F — на весь экран, E — пауза/воспроизведение)
+        TVScreenController tv = looked.GetComponentInChildren<TVScreenController>();
+        if (tv != null)
+        {
+            if (Input.GetKeyDown(KeyCode.F))
+                tv.OpenFullscreen();
+            else if (Input.GetKeyDown(KeyCode.E))
+                tv.TogglePlayPause();
+            return;
+        }
+
+        // 3. Спецобъект: Галерея — Картина в раме / Мольберт (карусель Q/← →, F — во весь экран, опциональный телепорт E)
+        GalleryPropController gallery = looked.GetComponentInChildren<GalleryPropController>();
+        if (gallery != null)
+        {
+            if (gallery.HasCarousel)
+            {
+                if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.LeftArrow))
+                {
+                    gallery.PrevSlide();
+                    return;
+                }
+                if (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.RightArrow))
+                {
+                    gallery.NextSlide();
+                    return;
+                }
+            }
+
+            if (gallery.HasTeleport && Input.GetKeyDown(KeyCode.E))
+            {
+                if (string.Equals(looked.data.eMode, "back", System.StringComparison.OrdinalIgnoreCase))
+                    UsePortalBack();
+                else if (!string.IsNullOrEmpty(looked.data.target))
+                    UsePortalForward(looked.data.target);
+                return;
+            }
+
+            if (gallery.CanOpenFullscreen && Input.GetKeyDown(KeyCode.F))
+            {
+                gallery.OpenFullscreen();
+                return;
+            }
+            return;
+        }
+
         ObjectData d = looked.data;
         if (!string.IsNullOrEmpty(d.GetSpecialType()))
             return;
 
         d.EnsureInteractionDefaults();
 
-        // 2. Кнопка E — Телепорт (вперёд в комнату или вернуться назад по стеку)
+        // 4. Кнопка E — Телепорт (вперёд в комнату или вернуться назад по стеку)
         if (d.eEnabled && Input.GetKeyDown(KeyCode.E))
         {
             if (string.Equals(d.eMode, "back", System.StringComparison.OrdinalIgnoreCase))
@@ -122,34 +169,38 @@ public class Interactor : MonoBehaviour
             return;
         }
 
-        // 3. Кнопка F — Контент (текст / картинка / видео)
+        // 5. Кнопка F — Контент (текст / картинка / видео)
         if (d.fEnabled && Input.GetKeyDown(KeyCode.F))
         {
             string ft = (d.fType ?? "text").ToLowerInvariant();
             string title = !string.IsNullOrEmpty(d.label) ? d.label : d.id;
             if (ft == "video" && !string.IsNullOrEmpty(d.fMediaPath))
-            {
                 MediaViewerUI.OpenVideo(d.fMediaPath, title, d.author);
-            }
             else if (ft == "image" && !string.IsNullOrEmpty(d.fMediaPath))
-            {
                 MediaViewerUI.OpenImage(d.fMediaPath, title, d.author, d.info);
-            }
             else
-            {
                 OpenInfo(looked);
-            }
             return;
         }
 
-        // 4. Кнопка C — 3D-осмотр предмета в студийном окне
+        // 6. Кнопка C — 3D-осмотр предмета в солнечной студии
         if (d.cEnabled && Input.GetKeyDown(KeyCode.C))
         {
-            ExhibitViewer3D.Open(looked, GetInfoText(d));
+            ExhibitViewer3D.Open(looked);
         }
     }
 
-    static bool IsUsable(ObjectData d)
+    static bool IsInteractableObject(RoomObject ro)
+    {
+        if (ro == null || ro.data == null) return false;
+        if (ro.GetComponentInChildren<BilliardCueRack>() != null) return true;
+        if (ro.GetComponentInChildren<TVScreenController>() != null) return true;
+        GalleryPropController gal = ro.GetComponentInChildren<GalleryPropController>();
+        if (gal != null) return gal.HasAnyInteraction;
+        return IsUsableStandard(ro.data);
+    }
+
+    static bool IsUsableStandard(ObjectData d)
     {
         if (d == null) return false;
         if (!string.IsNullOrEmpty(d.GetSpecialType())) return false;
@@ -183,12 +234,10 @@ public class Interactor : MonoBehaviour
     string GetInfoText(ObjectData d)
     {
         if (d == null) return "";
-        // Приоритет — редактируемому полю info на сервере; infoFile только если info пустое (обратная совместимость)
         if (!string.IsNullOrWhiteSpace(d.info))
             return d.info;
 
         if (string.IsNullOrEmpty(d.infoFile)) return "";
-
         if (textCache.TryGetValue(d.infoFile, out string cached)) return cached;
 
         string text;
@@ -271,26 +320,72 @@ public class Interactor : MonoBehaviour
     void EnsureStyles()
     {
         MuseumUITheme.EnsureInitialized();
-        if (promptStyle != null) return;
+        if (titleStyle != null) return;
 
-        promptStyle = MuseumUITheme.PromptStyle;
         hintStyle = MuseumUITheme.ParchmentHint;
-        toastStyle = MuseumUITheme.ToastStyle;
         titleStyle = MuseumUITheme.ParchmentTitle;
         textStyle = MuseumUITheme.ParchmentBody;
     }
 
-    string BuildPromptText(RoomObject ro)
+    string PopulateControlHints(RoomObject ro)
     {
-        BilliardCueRack rack = ro.GetComponentInChildren<BilliardCueRack>();
-        if (rack != null && BilliardPlayerController.Instance != null)
-            return BilliardPlayerController.Instance.HasCue ? "[E] Поставить кий" : "[E] Взять кий";
+        activeHints.Clear();
+        if (ro == null || ro.data == null) return "";
 
         ObjectData d = ro.data;
-        if (d == null) return "";
-        d.EnsureInteractionDefaults();
+        string headerName = !string.IsNullOrEmpty(d.label) ? d.label : (!string.IsNullOrEmpty(d.id) ? d.id : ro.name);
 
-        List<string> parts = new List<string>(3);
+        // 1. Стойка с бильярдными киями
+        BilliardCueRack rack = ro.GetComponentInChildren<BilliardCueRack>();
+        if (rack != null && BilliardPlayerController.Instance != null)
+        {
+            bool hasCue = BilliardPlayerController.Instance.HasCue;
+            activeHints.Add(new MuseumUITheme.ControlHint("E", hasCue ? "Поставить кий" : "Взять бильярдный кий", MuseumUITheme.TapeGreen));
+            return "БИЛЬЯРД // СТОЙКА";
+        }
+
+        // 2. ТВ-экран
+        TVScreenController tv = ro.GetComponentInChildren<TVScreenController>();
+        if (tv != null)
+        {
+            activeHints.Add(new MuseumUITheme.ControlHint("E", tv.IsPlaying ? "Пауза видео" : "Воспроизвести", MuseumUITheme.TapeGreen));
+            activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть во весь экран", MuseumUITheme.TapeOrange));
+            return "ТВ-ЭКРАН // " + headerName;
+        }
+
+        // 3. Картина в раме / Мольберт (галерея)
+        GalleryPropController gal = ro.GetComponentInChildren<GalleryPropController>();
+        if (gal != null)
+        {
+            if (gal.HasTeleport)
+            {
+                if (string.Equals(d.eMode, "back", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    string prev = RoomNavigation.PeekBackTarget(loader != null ? loader.CurrentRoomId : null);
+                    string backName = !string.IsNullOrEmpty(prev) ? ResolveRoomTitle(prev) : "назад";
+                    activeHints.Add(new MuseumUITheme.ControlHint("E", "Вернуться: " + backName, MuseumUITheme.TapeGreen));
+                }
+                else
+                {
+                    string dest = !string.IsNullOrEmpty(d.label) ? d.label : ResolveRoomTitle(d.target);
+                    activeHints.Add(new MuseumUITheme.ControlHint("E", "Перейти: " + dest, MuseumUITheme.TapeGreen));
+                }
+            }
+            if (gal.HasCarousel)
+            {
+                activeHints.Add(new MuseumUITheme.ControlHint("Q / ←", "Предыдущий слайд", MuseumUITheme.TapeBlue));
+                activeHints.Add(new MuseumUITheme.ControlHint("R / →", $"Следующий ({gal.CurrentSlideIndex + 1}/{gal.SlideCount})", MuseumUITheme.TapeBlue));
+            }
+            if (gal.CanOpenFullscreen)
+            {
+                activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть картину крупно", MuseumUITheme.TapeOrange));
+            }
+            string kindTag = gal.IsEasel ? "МОЛЬБЕРТ" : "КАРТИНА";
+            return kindTag + " // " + headerName;
+        }
+
+        // 4. Обычный объект (E / F / C)
+        d.EnsureInteractionDefaults();
 
         if (d.eEnabled)
         {
@@ -298,27 +393,28 @@ public class Interactor : MonoBehaviour
             {
                 string prev = RoomNavigation.PeekBackTarget(loader != null ? loader.CurrentRoomId : null);
                 string backName = !string.IsNullOrEmpty(prev) ? ResolveRoomTitle(prev) : "назад";
-                parts.Add($"[E] Вернуться: {backName}");
+                activeHints.Add(new MuseumUITheme.ControlHint("E", "Вернуться: " + backName, MuseumUITheme.TapeGreen));
             }
             else if (!string.IsNullOrEmpty(d.target))
             {
                 string dest = !string.IsNullOrEmpty(d.label) ? d.label : ResolveRoomTitle(d.target);
-                parts.Add($"[E] Войти: {dest}");
+                activeHints.Add(new MuseumUITheme.ControlHint("E", "Перейти: " + dest, MuseumUITheme.TapeGreen));
             }
         }
 
         if (d.fEnabled)
         {
             string ft = (d.fType ?? "text").ToLowerInvariant();
-            if (ft == "video") parts.Add("[F] Видео");
-            else if (ft == "image") parts.Add("[F] Изображение");
-            else parts.Add("[F] Описание");
+            string fLbl = ft == "video" ? "Смотреть видео" : (ft == "image" ? "Открыть фото" : "Читать описание");
+            activeHints.Add(new MuseumUITheme.ControlHint("F", fLbl, MuseumUITheme.TapeOrange));
         }
 
         if (d.cEnabled)
-            parts.Add("[C] 3D-осмотр");
+        {
+            activeHints.Add(new MuseumUITheme.ControlHint("C", "Осмотреть в 3D", MuseumUITheme.TapeTeal));
+        }
 
-        return string.Join("   ·   ", parts);
+        return headerName;
     }
 
     void OnGUI()
@@ -329,26 +425,23 @@ public class Interactor : MonoBehaviour
         float w = Screen.width, h = Screen.height;
         Texture2D white = Texture2D.whiteTexture;
 
-        // Точка-прицел в центре (с тёмным контуром, чтобы читалась на любом фоне)
+        // Точка-прицел в центре (подсвечивается зелёным Sony, когда наведена на активный объект)
         if (!IsAnyOverlayOpen && Cursor.lockState == CursorLockMode.Locked && !Cursor.visible)
         {
+            bool activeTarget = looked != null && !busy;
             GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.85f);
             GUI.DrawTexture(new Rect(w / 2f - 3f, h / 2f - 3f, 6f, 6f), white);
-            GUI.color = new Color(0.98f, 0.97f, 0.95f, 0.96f);
+            GUI.color = activeTarget ? MuseumUITheme.TapeGreen : new Color(0.98f, 0.97f, 0.95f, 0.96f);
             GUI.DrawTexture(new Rect(w / 2f - 2f, h / 2f - 2f, 4f, 4f), white);
             GUI.color = Color.white;
         }
 
-        // Подсказка с динамическими включёнными кнопками E / F / C
+        // Стек подсказок управления E / F / C справа снизу (в стиле Cyberpunk Beta + палитра Cassette Futurism!)
         if (looked != null && !IsAnyOverlayOpen && !busy)
         {
-            string text = BuildPromptText(looked);
-            if (!string.IsNullOrEmpty(text))
-            {
-                float pillW = Mathf.Clamp(promptStyle.CalcSize(new GUIContent(text)).x + 56f, 260f, Mathf.Min(820f, w - 60f));
-                Rect pill = new Rect((w - pillW) * 0.5f, h * 0.80f, pillW, 44f);
-                MuseumUITheme.DrawPromptPill(pill, text);
-            }
+            string header = PopulateControlHints(looked);
+            if (activeHints.Count > 0)
+                MuseumUITheme.DrawBottomRightControls(w, h, header, activeHints, false, false);
         }
 
         // Текстовое окно (кнопка F)
@@ -356,7 +449,7 @@ public class Interactor : MonoBehaviour
         {
             ObjectData d = opened.data;
 
-            GUI.color = new Color(0.05f, 0.06f, 0.08f, 0.50f);
+            GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.36f);
             GUI.DrawTexture(new Rect(0f, 0f, w, h), white);
             GUI.color = Color.white;
 

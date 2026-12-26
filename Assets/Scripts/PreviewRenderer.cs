@@ -24,7 +24,7 @@ public class PreviewRenderer : MonoBehaviour
         cam = camGo.AddComponent<Camera>();
         cam.enabled = false;                                 // снимаем вручную, на экран эта камера не выводится
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.20f, 0.21f, 0.25f, 1f);
+        cam.backgroundColor = new Color(0.925f, 0.915f, 0.892f, 1f);
         cam.cullingMask = 1 << PreviewLayer;
         cam.fieldOfView = 28f;
         cam.nearClipPlane = 0.02f;
@@ -69,7 +69,16 @@ public class PreviewRenderer : MonoBehaviour
         if (Has(key)) return;
 
         GameObject go;
-        if (ProceduralShapes.IsProcedural(shape))
+        string shLow = (shape ?? "").ToLowerInvariant();
+        if (shLow == "tv_screen")
+        {
+            go = TVScreenController.BuildProceduralShell("PreviewTV");
+        }
+        else if (shLow == "easel")
+        {
+            go = GalleryPropController.BuildProceduralEasel("PreviewEasel");
+        }
+        else if (ProceduralShapes.IsProcedural(shape))
         {
             go = ProceduralShapes.Build(shape, color, false);
         }

@@ -1,61 +1,83 @@
+using System.Collections.Generic;
 using UnityEngine;
 
-// Единая визуальная тема «TRANSLUCENT CASSETTE-FUTURISM GLASS» (Sony TC-1100 · Panasonic CRT · MSX · Astro-Punk):
-// - Полупрозрачное дымчатое стекло CRT (#0F1218 @ 85%) — живой 3D-музей мягко просвечивает сквозь интерфейс
-// - Тончайшая 1px серебристо-кремовая обводка, деликатное 1:1 зерно и мягкие горизонтальные CRT-линии
-// - Плоские минималистичные кнопки без объёмных рамок: дымчатый графит + матовое серебро Sony для активных вкладок
-// - Фирменная тонкая 4-цветная полоса видеокассет (Красный Apollo · Янтарный · Зелёный Sony · Синий Panasonic)
+// Единая визуальная тема «LIGHT FROSTED CASSETTE-FUTURISM» (Sony TC-1100 White/Silver · Braun · Astro-Punk Paper):
+// - Светлое полупрозрачное матовое стекло цвета тёплого алебастра (#F7F5EF @ 89%) с деликатным 1:1 зерном
+// - Тончайшая 1px графитовая обводка, плоские минималистичные кнопки без объёмных рамок
+// - Чёткая чёрно-графитовая типографика, активные вкладки в глубоком графите с зелёной меткой Sony
+// - Фирменная тонкая 4-цветная сигнальная полоса (Красный Apollo · Янтарный · Зелёный Sony · Синий Panasonic)
+// - Единый рендерер правых нижних подсказок управления (стиль stacked keycap rows) для E/F/C, 3D-осмотра и спецобъектов
 public static class MuseumUITheme
 {
-    public static readonly Color GlassBg = new Color(0.062f, 0.072f, 0.094f, 0.86f);         // дымчатое стекло CRT
-    public static readonly Color GlassCard = new Color(0.105f, 0.120f, 0.152f, 0.84f);       // подложка карточек
-    public static readonly Color GlassInput = new Color(0.035f, 0.042f, 0.056f, 0.90f);      // утопленный слот ввода
-    public static readonly Color Hairline = new Color(0.920f, 0.900f, 0.855f, 0.28f);        // тонкая серебристая линия
-    public static readonly Color HairlineStrong = new Color(0.920f, 0.900f, 0.855f, 0.55f);
+    public struct ControlHint
+    {
+        public string Key;
+        public string Label;
+        public Color Accent;
 
-    public static readonly Color IvoryText = new Color(0.945f, 0.930f, 0.895f, 1f);          // тёплый молочно-белый текст
-    public static readonly Color SilverMuted = new Color(0.660f, 0.695f, 0.745f, 1f);        // прохладный серебристый
-    public static readonly Color SonySilver = new Color(0.915f, 0.895f, 0.845f, 1f);         // матовое серебро Sony TC-1100
-    public static readonly Color DeepInk = new Color(0.075f, 0.085f, 0.105f, 1f);            // текст на светлых серебристых кнопках
+        public ControlHint(string key, string label, Color accent)
+        {
+            Key = key;
+            Label = label;
+            Accent = accent;
+        }
+    }
 
-    // Фирменные сигнальные акценты Sony / Panasonic / VHS
-    public static readonly Color TapeRed = new Color(0.890f, 0.275f, 0.180f, 1f);            // Apollo Vermilion
-    public static readonly Color TapeOrange = new Color(0.940f, 0.575f, 0.185f, 1f);         // Cassette Amber-Orange
-    public static readonly Color TapeAmber = new Color(0.945f, 0.720f, 0.220f, 1f);          // CRT Amber LED
-    public static readonly Color TapeGreen = new Color(0.175f, 0.745f, 0.415f, 1f);          // Sony TC-1100 / Panasonic Play Green
-    public static readonly Color TapeBlue = new Color(0.285f, 0.580f, 0.865f, 1f);           // Panasonic Blue
-    public static readonly Color TapeTeal = TapeBlue;
+    // Светлая матовая палитра Sony White / Astro-Punk Paper
+    public static readonly Color FrostedPaper = new Color(0.968f, 0.960f, 0.938f, 0.90f);      // основное матовое светлое стекло
+    public static readonly Color FrostedHeader = new Color(0.922f, 0.912f, 0.888f, 0.95f);     // светлая шапка окон / верхней панели
+    public static readonly Color FrostedCard = new Color(0.992f, 0.988f, 0.978f, 0.92f);       // карточка / плитка
+    public static readonly Color FrostedInput = new Color(1.000f, 0.998f, 0.992f, 0.96f);      // чистое поле ввода
+
+    public static readonly Color Hairline = new Color(0.110f, 0.130f, 0.175f, 0.22f);          // тонкая графитовая обводка
+    public static readonly Color HairlineStrong = new Color(0.110f, 0.130f, 0.175f, 0.52f);
+
+    public static readonly Color InkGraphite = new Color(0.085f, 0.100f, 0.135f, 1f);          // основной тёмный текст
+    public static readonly Color SlateMuted = new Color(0.355f, 0.390f, 0.455f, 1f);           // вторичный текст
+    public static readonly Color PureIvory = new Color(0.985f, 0.980f, 0.965f, 1f);            // текст на тёмных/цветных кнопках
+
+    // Фирменные сигнальные акценты Cassette Futurism (Sony / Panasonic / VHS)
+    public static readonly Color TapeRed = new Color(0.845f, 0.245f, 0.165f, 1f);              // Apollo Vermilion
+    public static readonly Color TapeOrange = new Color(0.865f, 0.460f, 0.125f, 1f);           // Cassette Amber-Orange
+    public static readonly Color TapeAmber = new Color(0.785f, 0.425f, 0.105f, 1f);            // тёплый контрастный янтарь на белом
+    public static readonly Color TapeGreen = new Color(0.110f, 0.625f, 0.350f, 1f);            // Sony TC-1100 Signal Green
+    public static readonly Color TapeBlue = new Color(0.165f, 0.475f, 0.720f, 1f);             // Panasonic Retro Blue/Teal
+    public static readonly Color TapeTeal = new Color(0.145f, 0.555f, 0.640f, 1f);             // ретро-бирюзовый для C / 3D
 
     // Совместимые псевдонимы для всех скриптов проекта
-    public static readonly Color ShellCream = SonySilver;
-    public static readonly Color ShellPutty = GlassCard;
+    public static readonly Color IvoryText = InkGraphite;
+    public static readonly Color SilverMuted = SlateMuted;
+    public static readonly Color SonySilver = new Color(0.925f, 0.918f, 0.900f, 1f);
+    public static readonly Color DeepInk = InkGraphite;
+    public static readonly Color ShellCream = FrostedPaper;
+    public static readonly Color ShellPutty = FrostedHeader;
     public static readonly Color ShellShadow = Hairline;
-    public static readonly Color LabelPaper = IvoryText;
-    public static readonly Color CasingDark = new Color(0.055f, 0.065f, 0.085f, 0.94f);
-    public static readonly Color InkBlack = IvoryText;
-    public static readonly Color InkMuted = SilverMuted;
-    public static readonly Color SurfacePaper = GlassBg;
-    public static readonly Color SurfaceSlate = GlassCard;
+    public static readonly Color LabelPaper = PureIvory;
+    public static readonly Color CasingDark = FrostedHeader;                                   // светлая платиновая шапка (белый UI!)
+    public static readonly Color InkBlack = InkGraphite;
+    public static readonly Color InkMuted = SlateMuted;
+    public static readonly Color SurfacePaper = FrostedPaper;
+    public static readonly Color SurfaceSlate = FrostedHeader;
     public static readonly Color NasaRed = TapeRed;
-    public static readonly Color NasaRedDark = new Color(0.700f, 0.185f, 0.120f, 1f);
-    public static readonly Color WoodDark = GlassBg;
-    public static readonly Color WoodMid = GlassCard;
-    public static readonly Color WoodHeader = CasingDark;
+    public static readonly Color NasaRedDark = new Color(0.680f, 0.180f, 0.115f, 1f);
+    public static readonly Color WoodDark = FrostedPaper;
+    public static readonly Color WoodMid = FrostedCard;
+    public static readonly Color WoodHeader = FrostedHeader;
     public static readonly Color BrassBright = TapeAmber;
     public static readonly Color BrassMid = HairlineStrong;
     public static readonly Color BrassDark = Hairline;
-    public static readonly Color CreamText = IvoryText;
-    public static readonly Color MutedCream = SilverMuted;
-    public static readonly Color GoldText = IvoryText;
-    public static readonly Color ParchmentInk = IvoryText;
-    public static readonly Color AccentOk = new Color(0.320f, 0.855f, 0.540f, 1f);
-    public static readonly Color AccentWarn = new Color(1.000f, 0.440f, 0.360f, 1f);
+    public static readonly Color CreamText = InkGraphite;
+    public static readonly Color MutedCream = SlateMuted;
+    public static readonly Color GoldText = InkGraphite;
+    public static readonly Color ParchmentInk = InkGraphite;
+    public static readonly Color AccentOk = new Color(0.100f, 0.575f, 0.315f, 1f);
+    public static readonly Color AccentWarn = new Color(0.815f, 0.220f, 0.155f, 1f);
 
-    private static Texture2D crtGrainTileTex;
+    private static Texture2D paperGrainTileTex;
     private static Texture2D topBarTex;
-    private static Texture2D btnGlassNormal, btnGlassHover, btnGlassActive;
-    private static Texture2D btnSilverActive, btnCtaGreen, btnCtaGreenHover, btnDangerFlat;
-    private static Texture2D fieldGlassTex;
+    private static Texture2D btnLightNormal, btnLightHover, btnLightActive;
+    private static Texture2D btnDarkTab, btnCtaGreen, btnCtaGreenHover, btnDangerFlat;
+    private static Texture2D fieldLightTex;
     private static Texture2D tileNormalTex, tileHoverTex;
 
     private static Font displayFont;
@@ -89,6 +111,8 @@ public static class MuseumUITheme
     public static GUIStyle ErrorLabel { get; private set; }
     public static GUIStyle BadgeText { get; private set; }
 
+    private static GUIStyle hudHeaderStyle, hudActionStyle, hudKeyStyle;
+
     public static Font DisplayFont => displayFont;
     public static Font MonoBoldFont => monoBoldFont;
     public static Font MonoFont => monoFont;
@@ -99,11 +123,11 @@ public static class MuseumUITheme
     {
         if (GUI.skin != null)
         {
-            GUI.skin.settings.cursorColor = TapeAmber;
-            GUI.skin.settings.selectionColor = new Color(TapeBlue.r, TapeBlue.g, TapeBlue.b, 0.36f);
+            GUI.skin.settings.cursorColor = TapeRed;
+            GUI.skin.settings.selectionColor = new Color(TapeBlue.r, TapeBlue.g, TapeBlue.b, 0.28f);
         }
 
-        if (crtGrainTileTex != null && TitleGold != null) return;
+        if (paperGrainTileTex != null && TitleGold != null) return;
 
         sansBoldFont = Resources.Load<Font>("Fonts/Ubuntu-Bold");
         sansFont = Resources.Load<Font>("Fonts/Ubuntu-Regular");
@@ -120,52 +144,52 @@ public static class MuseumUITheme
         PrewarmFont(monoBoldFont);
         PrewarmFont(monoFont);
 
-        crtGrainTileTex = BuildCrtGlassGrainTile(128, 128);
-        topBarTex = BuildFlatTexture(new Color(0.055f, 0.065f, 0.085f, 0.88f));
+        paperGrainTileTex = BuildPaperGrainTile(128, 128);
+        topBarTex = BuildFlatTexture(new Color(0.958f, 0.950f, 0.928f, 0.92f));
 
-        // Плоские минималистичные полупрозрачные кнопки в стиле Sony / Panasonic Hi-Fi
-        btnGlassNormal = BuildFlatBordered(32, 32, new Color(0.140f, 0.160f, 0.200f, 0.82f), new Color(0.92f, 0.90f, 0.86f, 0.24f), Color.clear, false);
-        btnGlassHover = BuildFlatBordered(32, 32, new Color(0.210f, 0.240f, 0.295f, 0.92f), new Color(0.95f, 0.93f, 0.89f, 0.55f), TapeBlue, false);
-        btnGlassActive = BuildFlatBordered(32, 32, new Color(0.095f, 0.110f, 0.140f, 0.96f), new Color(0.95f, 0.93f, 0.89f, 0.70f), TapeGreen, false);
+        // Плоские минималистичные светлые кнопки с тончайшей 1px рамкой (никакого объёма!)
+        btnLightNormal = BuildFlatBordered(32, 32, new Color(1.00f, 0.996f, 0.988f, 0.92f), new Color(0.11f, 0.13f, 0.18f, 0.24f), Color.clear, false);
+        btnLightHover = BuildFlatBordered(32, 32, new Color(0.935f, 0.945f, 0.960f, 0.98f), new Color(0.11f, 0.13f, 0.18f, 0.55f), TapeBlue, false);
+        btnLightActive = BuildFlatBordered(32, 32, new Color(0.885f, 0.895f, 0.910f, 1.00f), new Color(0.11f, 0.13f, 0.18f, 0.72f), TapeGreen, false);
 
-        // Активная вкладка: матовое серебро Sony TC-1100 с чётким тёмным текстом
-        btnSilverActive = BuildFlatBordered(32, 32, SonySilver, Color.white, TapeGreen, true);
+        // Активная вкладка / выбранный фильтр: строгий матовый графит с тонкой зелёной сигнальной линией сверху
+        btnDarkTab = BuildFlatBordered(32, 32, new Color(0.105f, 0.120f, 0.155f, 0.96f), InkGraphite, TapeGreen, true);
 
-        // Главная кнопка: чистый зелёный Sony / Panasonic Play
-        btnCtaGreen = BuildFlatBordered(32, 32, new Color(0.135f, 0.625f, 0.345f, 0.96f), new Color(0.60f, 0.95f, 0.74f, 0.55f), Color.clear, false);
-        btnCtaGreenHover = BuildFlatBordered(32, 32, new Color(0.185f, 0.745f, 0.425f, 1f), Color.white, Color.clear, false);
-        btnDangerFlat = BuildFlatBordered(32, 32, new Color(0.760f, 0.210f, 0.165f, 0.95f), new Color(1f, 0.70f, 0.65f, 0.55f), Color.clear, false);
+        // Главная кнопка (CTA): чистый плоский Sony Green
+        btnCtaGreen = BuildFlatBordered(32, 32, new Color(0.115f, 0.610f, 0.345f, 0.96f), new Color(0.08f, 0.45f, 0.25f, 0.70f), Color.clear, false);
+        btnCtaGreenHover = BuildFlatBordered(32, 32, new Color(0.155f, 0.700f, 0.405f, 1.00f), new Color(0.08f, 0.45f, 0.25f, 0.90f), Color.clear, false);
+        btnDangerFlat = BuildFlatBordered(32, 32, new Color(0.835f, 0.235f, 0.165f, 0.95f), new Color(0.60f, 0.14f, 0.10f, 0.75f), Color.clear, false);
 
-        fieldGlassTex = BuildFlatBordered(32, 32, GlassInput, new Color(0.92f, 0.90f, 0.86f, 0.32f), Color.clear, false);
-        tileNormalTex = BuildFlatBordered(32, 32, new Color(0.115f, 0.132f, 0.165f, 0.80f), new Color(0.92f, 0.90f, 0.86f, 0.20f), Color.clear, false);
-        tileHoverTex = BuildFlatBordered(32, 32, new Color(0.185f, 0.215f, 0.265f, 0.92f), new Color(0.96f, 0.94f, 0.90f, 0.65f), TapeAmber, true);
+        fieldLightTex = BuildFlatBordered(32, 32, FrostedInput, new Color(0.11f, 0.13f, 0.18f, 0.32f), Color.clear, false);
+        tileNormalTex = BuildFlatBordered(32, 32, new Color(0.992f, 0.988f, 0.978f, 0.90f), new Color(0.11f, 0.13f, 0.18f, 0.20f), Color.clear, false);
+        tileHoverTex = BuildFlatBordered(32, 32, new Color(1.000f, 1.000f, 1.000f, 0.98f), new Color(0.11f, 0.13f, 0.18f, 0.60f), TapeAmber, true);
 
         TitleGold = new GUIStyle(GUI.skin.label) { font = sansBoldFont, fontSize = 17, wordWrap = true };
-        TitleGold.normal.textColor = IvoryText;
+        TitleGold.normal.textColor = InkGraphite;
 
         HeaderBrass = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 13 };
-        HeaderBrass.normal.textColor = TapeAmber;
+        HeaderBrass.normal.textColor = TapeRed;
 
         BodyCream = new GUIStyle(GUI.skin.label) { font = sansFont, fontSize = 15, wordWrap = true };
-        BodyCream.normal.textColor = IvoryText;
+        BodyCream.normal.textColor = InkGraphite;
 
         SmallCream = new GUIStyle(GUI.skin.label) { font = sansFont, fontSize = 13, wordWrap = true };
-        SmallCream.normal.textColor = SilverMuted;
+        SmallCream.normal.textColor = SlateMuted;
 
         SmallCenter = new GUIStyle(SmallCream) { alignment = TextAnchor.MiddleCenter };
 
         PromptStyle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 15, alignment = TextAnchor.MiddleCenter };
-        PromptStyle.normal.textColor = IvoryText;
+        PromptStyle.normal.textColor = InkGraphite;
 
         ToastStyle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 14, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-        ToastStyle.normal.textColor = IvoryText;
+        ToastStyle.normal.textColor = InkGraphite;
 
-        ButtonBronze = MakeFlatBtn(14, sansBoldFont, IvoryText, Color.white, TapeAmber, btnGlassNormal, btnGlassHover, btnGlassActive);
-        ButtonSmall = MakeFlatBtn(13, monoBoldFont, IvoryText, Color.white, TapeAmber, btnGlassNormal, btnGlassHover, btnGlassActive);
-        ButtonTabActive = MakeFlatBtn(14, monoBoldFont, DeepInk, DeepInk, DeepInk, btnSilverActive, btnSilverActive, btnSilverActive);
-        ButtonFilterActive = MakeFlatBtn(13, monoBoldFont, DeepInk, DeepInk, DeepInk, btnSilverActive, btnSilverActive, btnSilverActive);
-        PrimaryCtaButton = MakeFlatBtn(14, monoBoldFont, Color.white, Color.white, Color.white, btnCtaGreen, btnCtaGreenHover, btnGlassActive);
-        ButtonDanger = MakeFlatBtn(13, monoBoldFont, Color.white, Color.white, Color.white, btnDangerFlat, btnDangerFlat, btnGlassActive);
+        ButtonBronze = MakeFlatBtn(14, sansBoldFont, InkGraphite, InkGraphite, InkGraphite, btnLightNormal, btnLightHover, btnLightActive);
+        ButtonSmall = MakeFlatBtn(13, monoBoldFont, InkGraphite, InkGraphite, InkGraphite, btnLightNormal, btnLightHover, btnLightActive);
+        ButtonTabActive = MakeFlatBtn(14, monoBoldFont, PureIvory, Color.white, Color.white, btnDarkTab, btnDarkTab, btnDarkTab);
+        ButtonFilterActive = MakeFlatBtn(13, monoBoldFont, PureIvory, Color.white, Color.white, btnDarkTab, btnDarkTab, btnDarkTab);
+        PrimaryCtaButton = MakeFlatBtn(14, monoBoldFont, Color.white, Color.white, Color.white, btnCtaGreen, btnCtaGreenHover, btnDarkTab);
+        ButtonDanger = MakeFlatBtn(13, monoBoldFont, Color.white, Color.white, Color.white, btnDangerFlat, btnDangerFlat, btnDarkTab);
 
         TextFieldDark = new GUIStyle(GUI.skin.textField)
         {
@@ -174,12 +198,12 @@ public static class MuseumUITheme
             alignment = TextAnchor.MiddleLeft,
             padding = new RectOffset(10, 10, 5, 5)
         };
-        TextFieldDark.normal.background = fieldGlassTex;
-        TextFieldDark.focused.background = fieldGlassTex;
-        TextFieldDark.hover.background = fieldGlassTex;
-        TextFieldDark.normal.textColor = IvoryText;
-        TextFieldDark.focused.textColor = Color.white;
-        TextFieldDark.hover.textColor = IvoryText;
+        TextFieldDark.normal.background = fieldLightTex;
+        TextFieldDark.focused.background = fieldLightTex;
+        TextFieldDark.hover.background = fieldLightTex;
+        TextFieldDark.normal.textColor = InkGraphite;
+        TextFieldDark.focused.textColor = Color.black;
+        TextFieldDark.hover.textColor = InkGraphite;
         TextFieldDark.border = new RectOffset(2, 2, 2, 2);
 
         TextAreaDark = new GUIStyle(GUI.skin.textArea)
@@ -189,12 +213,12 @@ public static class MuseumUITheme
             wordWrap = true,
             padding = new RectOffset(10, 10, 8, 8)
         };
-        TextAreaDark.normal.background = fieldGlassTex;
-        TextAreaDark.focused.background = fieldGlassTex;
-        TextAreaDark.hover.background = fieldGlassTex;
-        TextAreaDark.normal.textColor = IvoryText;
-        TextAreaDark.focused.textColor = Color.white;
-        TextAreaDark.hover.textColor = IvoryText;
+        TextAreaDark.normal.background = fieldLightTex;
+        TextAreaDark.focused.background = fieldLightTex;
+        TextAreaDark.hover.background = fieldLightTex;
+        TextAreaDark.normal.textColor = InkGraphite;
+        TextAreaDark.focused.textColor = Color.black;
+        TextAreaDark.hover.textColor = InkGraphite;
         TextAreaDark.border = new RectOffset(2, 2, 2, 2);
 
         TileTitle = new GUIStyle(GUI.skin.label)
@@ -205,31 +229,35 @@ public static class MuseumUITheme
             clipping = TextClipping.Clip,
             wordWrap = false
         };
-        TileTitle.normal.textColor = IvoryText;
+        TileTitle.normal.textColor = InkGraphite;
 
         TileBig = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 32, alignment = TextAnchor.MiddleCenter };
-        TileBig.normal.textColor = IvoryText;
+        TileBig.normal.textColor = InkGraphite;
 
-        ParchmentTitle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 19, alignment = TextAnchor.MiddleLeft, wordWrap = true };
-        ParchmentTitle.normal.textColor = IvoryText;
+        ParchmentTitle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 18, alignment = TextAnchor.MiddleLeft, wordWrap = true };
+        ParchmentTitle.normal.textColor = InkGraphite;
 
         ParchmentBody = new GUIStyle(GUI.skin.label) { font = sansFont, fontSize = 18, wordWrap = true };
-        ParchmentBody.normal.textColor = IvoryText;
+        ParchmentBody.normal.textColor = InkGraphite;
 
         ParchmentHint = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 12, alignment = TextAnchor.MiddleCenter };
-        ParchmentHint.normal.textColor = SilverMuted;
+        ParchmentHint.normal.textColor = SlateMuted;
 
         BrandTitle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 15, alignment = TextAnchor.MiddleLeft, wordWrap = false };
-        BrandTitle.normal.textColor = IvoryText;
+        BrandTitle.normal.textColor = InkGraphite;
 
         TopBarLabel = new GUIStyle(GUI.skin.label) { font = monoFont ?? sansFont, fontSize = 13, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
-        TopBarLabel.normal.textColor = SilverMuted;
+        TopBarLabel.normal.textColor = SlateMuted;
 
         ErrorLabel = new GUIStyle(GUI.skin.label) { font = sansBoldFont, fontSize = 13, wordWrap = true };
         ErrorLabel.normal.textColor = AccentWarn;
 
         BadgeText = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 12, alignment = TextAnchor.MiddleCenter, wordWrap = false };
         BadgeText.normal.textColor = Color.white;
+
+        hudHeaderStyle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 11, alignment = TextAnchor.MiddleRight };
+        hudActionStyle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 13, alignment = TextAnchor.MiddleRight };
+        hudKeyStyle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 12, alignment = TextAnchor.MiddleCenter };
     }
 
     static void PrewarmFont(Font f)
@@ -238,8 +266,8 @@ public static class MuseumUITheme
         const string chars =
             "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя" +
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" +
-            ".,:;!?-—_/\\()[]{}<>+=*#@%&\"'«»·★✓✕×▸●■□⚙| ";
-        int[] sizes = { 12, 13, 14, 15, 16, 17, 18, 19, 24, 26, 32 };
+            ".,:;!?-—_/\\()[]{}<>+=*#@%&\"'«»·★✓✕×▸●■□⚙|←→↑↓ ";
+        int[] sizes = { 11, 12, 13, 14, 15, 16, 17, 18, 19, 24, 26, 32 };
         foreach (int s in sizes)
             f.RequestCharactersInTexture(chars, s, FontStyle.Normal);
     }
@@ -266,9 +294,8 @@ public static class MuseumUITheme
         return s;
     }
 
-    // ---------- дымчатое полупрозрачное стекло Sony / Panasonic Cassette-Futurism ----------
+    // ---------- светлое матовое стекло Cassette-Futurism + Astro-Punk зерно ----------
 
-    // 4-цветная сигнальная нить (Apollo Red · Cassette Amber · Sony Green · Panasonic Blue)
     public static void DrawCassetteRibbon(Rect r, float alpha = 1f)
     {
         Texture2D white = Texture2D.whiteTexture;
@@ -277,7 +304,7 @@ public static class MuseumUITheme
             float seg = r.width * 0.25f;
             GUI.color = new Color(TapeRed.r, TapeRed.g, TapeRed.b, alpha);
             GUI.DrawTexture(new Rect(r.x, r.y, seg, r.height), white);
-            GUI.color = new Color(TapeAmber.r, TapeAmber.g, TapeAmber.b, alpha);
+            GUI.color = new Color(TapeOrange.r, TapeOrange.g, TapeOrange.b, alpha);
             GUI.DrawTexture(new Rect(r.x + seg, r.y, seg, r.height), white);
             GUI.color = new Color(TapeGreen.r, TapeGreen.g, TapeGreen.b, alpha);
             GUI.DrawTexture(new Rect(r.x + seg * 2f, r.y, seg, r.height), white);
@@ -289,7 +316,7 @@ public static class MuseumUITheme
             float seg = r.height * 0.25f;
             GUI.color = new Color(TapeRed.r, TapeRed.g, TapeRed.b, alpha);
             GUI.DrawTexture(new Rect(r.x, r.y, r.width, seg), white);
-            GUI.color = new Color(TapeAmber.r, TapeAmber.g, TapeAmber.b, alpha);
+            GUI.color = new Color(TapeOrange.r, TapeOrange.g, TapeOrange.b, alpha);
             GUI.DrawTexture(new Rect(r.x, r.y + seg, r.width, seg), white);
             GUI.color = new Color(TapeGreen.r, TapeGreen.g, TapeGreen.b, alpha);
             GUI.DrawTexture(new Rect(r.x, r.y + seg * 2f, r.width, seg), white);
@@ -299,14 +326,14 @@ public static class MuseumUITheme
         GUI.color = Color.white;
     }
 
-    public static void DrawHardwareVents(Rect r, int count = 5, bool onDark = true)
+    public static void DrawHardwareVents(Rect r, int count = 5, bool onDark = false)
     {
         Texture2D white = Texture2D.whiteTexture;
         float step = r.width / Mathf.Max(1, count);
         for (int i = 0; i < count; i++)
         {
             float bx = r.x + i * step;
-            GUI.color = new Color(0.95f, 0.93f, 0.89f, 0.22f);
+            GUI.color = new Color(InkGraphite.r, InkGraphite.g, InkGraphite.b, 0.20f);
             GUI.DrawTexture(new Rect(bx, r.y, 1.5f, r.height), white);
         }
         GUI.color = Color.white;
@@ -315,24 +342,22 @@ public static class MuseumUITheme
     public static void DrawTopBarBackground(Rect r)
     {
         EnsureInitialized();
-        Texture2D white = Texture2D.whiteTexture;
-
         GUI.color = Color.white;
         GUI.DrawTexture(r, topBarTex, ScaleMode.StretchToFill);
-        GUI.DrawTextureWithTexCoords(r, crtGrainTileTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
+        GUI.DrawTextureWithTexCoords(r, paperGrainTileTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
 
         DrawCassetteRibbon(new Rect(r.x, r.yMax - 2.5f, r.width, 2.5f), 0.95f);
         GUI.color = Color.white;
     }
 
-    public static void DrawSubCard(Rect r, float alpha = 0.78f)
+    public static void DrawSubCard(Rect r, float alpha = 0.88f)
     {
         EnsureInitialized();
         Texture2D white = Texture2D.whiteTexture;
-        GUI.color = new Color(GlassCard.r, GlassCard.g, GlassCard.b, alpha);
+        GUI.color = new Color(FrostedCard.r, FrostedCard.g, FrostedCard.b, alpha);
         GUI.DrawTexture(r, white);
         GUI.color = new Color(1f, 1f, 1f, alpha);
-        GUI.DrawTextureWithTexCoords(r, crtGrainTileTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
+        GUI.DrawTextureWithTexCoords(r, paperGrainTileTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
         DrawOutline(r, 1f, new Color(Hairline.r, Hairline.g, Hairline.b, Hairline.a * alpha));
         GUI.color = Color.white;
     }
@@ -350,26 +375,26 @@ public static class MuseumUITheme
         BadgeText.normal.textColor = prev;
     }
 
-    // Полупрозрачная дымчатая CRT-стеклянная панель (3D-сцена мягко просвечивает сквозь зерно и тонкую рамку!)
-    public static void DrawWoodPanel(Rect r, float alpha = 0.86f, bool ribbonAccent = true)
+    // Светлая полупрозрачная матовая панель в духе Astro-Punk / Sony TC-1100 White
+    public static void DrawWoodPanel(Rect r, float alpha = 0.90f, bool ribbonAccent = true)
     {
         EnsureInitialized();
         Texture2D white = Texture2D.whiteTexture;
 
-        // Мягкое внешнее свечение-тень для отделения от светлых залов
-        GUI.color = new Color(0f, 0f, 0f, 0.28f * alpha);
-        GUI.DrawTexture(new Rect(r.x + 4f, r.y + 5f, r.width, r.height), white);
+        // Мягкая тень отделения от сцены
+        GUI.color = new Color(0.05f, 0.06f, 0.09f, 0.16f * alpha);
+        GUI.DrawTexture(new Rect(r.x + 3f, r.y + 4f, r.width, r.height), white);
 
-        // Дымчатое стекло
-        GUI.color = new Color(GlassBg.r, GlassBg.g, GlassBg.b, GlassBg.a * alpha);
+        // Светлое полупрозрачное матовое стекло
+        GUI.color = new Color(FrostedPaper.r, FrostedPaper.g, FrostedPaper.b, FrostedPaper.a * alpha);
         GUI.DrawTexture(r, white);
 
-        // Деликатное 1:1 микро-зерно и мягкие CRT-линии
+        // 1:1 Astro-Punk микро-зерно бумаги
         GUI.color = new Color(1f, 1f, 1f, alpha);
-        GUI.DrawTextureWithTexCoords(r, crtGrainTileTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
+        GUI.DrawTextureWithTexCoords(r, paperGrainTileTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
 
-        // Тонкая серебристая рамка 1px + внешний графитовый контур
-        DrawOutline(r, 1f, new Color(HairlineStrong.r, HairlineStrong.g, HairlineStrong.b, 0.42f * alpha));
+        // Тончайшая 1px графитовая рамка
+        DrawOutline(r, 1f, new Color(HairlineStrong.r, HairlineStrong.g, HairlineStrong.b, 0.44f * alpha));
 
         if (ribbonAccent && r.width >= 80f && r.height >= 36f)
             DrawCassetteRibbon(new Rect(r.x + 1f, r.y + 1f, r.width - 2f, 2.5f), alpha);
@@ -377,18 +402,24 @@ public static class MuseumUITheme
         GUI.color = Color.white;
     }
 
+    // Светлый экран загрузки Astro-Punk (как на референсе с мягкой бумагой, зерном и тонкой рамкой)
     public static void DrawEditorialBackdrop(Rect r, float alpha)
     {
         EnsureInitialized();
         Texture2D white = Texture2D.whiteTexture;
-        GUI.color = new Color(0.055f, 0.065f, 0.085f, alpha);
+
+        GUI.color = new Color(0.955f, 0.946f, 0.924f, alpha);
         GUI.DrawTexture(r, white);
 
-        GUI.color = new Color(1f, 1f, 1f, alpha);
-        GUI.DrawTextureWithTexCoords(r, crtGrainTileTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
+        // Мягкое тёплое абрикосовое свечение снизу-справа (отсылка к референсу Astro-Punk Terminal)
+        GUI.color = new Color(0.975f, 0.875f, 0.790f, 0.24f * alpha);
+        GUI.DrawTexture(new Rect(r.x + r.width * 0.35f, r.y + r.height * 0.42f, r.width * 0.65f, r.height * 0.58f), white);
 
-        Rect frame = Inset(r, 18f);
-        DrawOutline(frame, 1f, new Color(HairlineStrong.r, HairlineStrong.g, HairlineStrong.b, 0.40f * alpha));
+        GUI.color = new Color(1f, 1f, 1f, alpha);
+        GUI.DrawTextureWithTexCoords(r, paperGrainTileTex, new Rect(0f, 0f, r.width / 128f, r.height / 128f));
+
+        Rect frame = Inset(r, 20f);
+        DrawOutline(frame, 1f, new Color(InkGraphite.r, InkGraphite.g, InkGraphite.b, 0.45f * alpha));
         DrawCassetteRibbon(new Rect(frame.x + 1f, frame.y + 1f, frame.width - 2f, 3f), alpha);
         GUI.color = Color.white;
     }
@@ -398,22 +429,22 @@ public static class MuseumUITheme
         EnsureInitialized();
         Texture2D white = Texture2D.whiteTexture;
 
-        DrawWoodPanel(panel, 0.94f, false);
+        DrawWoodPanel(panel, 0.95f, false);
 
         float headerH = 48f;
         Rect headerBar = new Rect(panel.x + 1f, panel.y + 1f, panel.width - 2f, headerH);
-        GUI.color = new Color(0.04f, 0.048f, 0.065f, 0.85f);
+        GUI.color = FrostedHeader;
         GUI.DrawTexture(headerBar, white);
         GUI.color = Color.white;
         GUI.Label(new Rect(headerBar.x + 22f, headerBar.y, headerBar.width - 90f, headerBar.height), "//  " + title.ToUpperInvariant(), ParchmentTitle);
-        DrawHardwareVents(new Rect(headerBar.xMax - 58f, headerBar.y + 15f, 38f, 18f), 5, true);
+        DrawHardwareVents(new Rect(headerBar.xMax - 58f, headerBar.y + 15f, 38f, 18f), 5, false);
         DrawCassetteRibbon(new Rect(headerBar.x, headerBar.yMax, headerBar.width, 2.5f), 0.95f);
 
         float footerH = 38f;
         Rect sheet = new Rect(panel.x + 20f, headerBar.yMax + 14f, panel.width - 40f, panel.height - headerH - footerH - 34f);
-        GUI.color = new Color(0.095f, 0.110f, 0.140f, 0.55f);
+        GUI.color = new Color(1f, 0.998f, 0.992f, 0.85f);
         GUI.DrawTexture(sheet, white);
-        DrawOutline(sheet, 1f, new Color(Hairline.r, Hairline.g, Hairline.b, 0.22f));
+        DrawOutline(sheet, 1f, new Color(Hairline.r, Hairline.g, Hairline.b, 0.25f));
 
         footerRect = new Rect(panel.x + 20f, sheet.yMax + 6f, panel.width - 40f, footerH - 6f);
         GUI.color = Color.white;
@@ -424,7 +455,7 @@ public static class MuseumUITheme
     public static void DrawPromptPill(Rect r, string text)
     {
         EnsureInitialized();
-        DrawWoodPanel(r, 0.88f, false);
+        DrawWoodPanel(r, 0.92f, false);
         DrawCassetteRibbon(new Rect(r.x + 1f, r.y + 1f, 3.5f, r.height - 2f), 1f);
         GUI.Label(new Rect(r.x + 14f, r.y, r.width - 20f, r.height), text, PromptStyle);
     }
@@ -445,10 +476,99 @@ public static class MuseumUITheme
         GUI.Label(new Rect(r.x + 16f, r.y + 4f, r.width - 26f, r.height - 8f), text, ToastStyle);
     }
 
+    // ---------- ПРАВЫЙ НИЖНИЙ HUD УПРАВЛЕНИЯ (стиль Cyberpunk Beta в светлой палитре Cassette Futurism) ----------
+    // Рисует выровненный по правому нижнему краю стек строк вида: «ДЕЙСТВИЕ   [ E ]»
+    // без тяжёлых коробок. Возвращает индекс кликнутой строки (-1, если не кликнули) — удобно для 3D-осмотра!
+    public static int DrawBottomRightControls(float screenW, float screenH, string headerTag, IList<ControlHint> hints, bool clickable = false, bool onLightBackground = false)
+    {
+        if (hints == null || hints.Count == 0) return -1;
+        EnsureInitialized();
+        Texture2D white = Texture2D.whiteTexture;
+
+        const float marginR = 26f;
+        const float marginB = 24f;
+        const float rowH = 26f;
+        const float rowGap = 5f;
+
+        float totalRowsH = hints.Count * rowH + (hints.Count - 1) * rowGap;
+        float headerH = string.IsNullOrEmpty(headerTag) ? 0f : 22f;
+        float startY = screenH - marginB - totalRowsH - headerH;
+        float rightX = screenW - marginR;
+
+        // Верхняя микро-подпись + тонкая 4-цветная полоска справа
+        if (!string.IsNullOrEmpty(headerTag))
+        {
+            string tagUp = headerTag.ToUpperInvariant();
+            float tagW = Mathf.Clamp(hudHeaderStyle.CalcSize(new GUIContent(tagUp)).x + 16f, 110f, 360f);
+            Rect tagR = new Rect(rightX - tagW, startY, tagW, 17f);
+
+            if (!onLightBackground)
+            {
+                GUI.color = new Color(0.968f, 0.960f, 0.938f, 0.86f);
+                GUI.DrawTexture(new Rect(tagR.x - 8f, tagR.y - 1f, tagR.width + 8f, 19f), white);
+                GUI.color = Color.white;
+            }
+
+            hudHeaderStyle.normal.textColor = InkGraphite;
+            GUI.Label(tagR, tagUp, hudHeaderStyle);
+
+            DrawCassetteRibbon(new Rect(rightX - Mathf.Min(tagW, 180f), startY + 18f, Mathf.Min(tagW, 180f), 2f), 0.95f);
+            startY += headerH;
+        }
+
+        int clicked = -1;
+        for (int i = 0; i < hints.Count; i++)
+        {
+            ControlHint h = hints[i];
+            float y = startY + i * (rowH + rowGap);
+
+            string keyText = (h.Key ?? "").ToUpperInvariant();
+            float keyW = Mathf.Max(26f, hudKeyStyle.CalcSize(new GUIContent(keyText)).x + 14f);
+            string actText = (h.Label ?? "").ToUpperInvariant();
+            float actW = Mathf.Clamp(hudActionStyle.CalcSize(new GUIContent(actText)).x + 14f, 64f, 340f);
+
+            Rect keyR = new Rect(rightX - keyW, y + 1f, keyW, rowH - 2f);
+            Rect actR = new Rect(keyR.x - actW - 8f, y, actW, rowH);
+            Rect fullRow = new Rect(actR.x - 10f, y, rightX - (actR.x - 10f), rowH);
+
+            bool hover = clickable && fullRow.Contains(Event.current.mousePosition);
+
+            // Лёгкая воздушная светло-матовая полоска под текстом (читается идеально и в тёмном зале, и на белой стене)
+            Color pillBg = hover
+                ? new Color(1.00f, 1.00f, 1.00f, 0.96f)
+                : (onLightBackground ? new Color(0.98f, 0.975f, 0.96f, 0.72f) : new Color(0.968f, 0.960f, 0.938f, 0.84f));
+            GUI.color = pillBg;
+            GUI.DrawTexture(fullRow, white);
+
+            // Тонкая вертикальная цветная метка слева строки
+            GUI.color = h.Accent;
+            GUI.DrawTexture(new Rect(fullRow.x, fullRow.y, 2.5f, fullRow.height), white);
+            DrawOutline(fullRow, 1f, new Color(InkGraphite.r, InkGraphite.g, InkGraphite.b, hover ? 0.45f : 0.16f));
+
+            // Текст действия
+            GUI.color = Color.white;
+            hudActionStyle.normal.textColor = InkGraphite;
+            GUI.Label(actR, actText, hudActionStyle);
+
+            // Бейдж клавиши справа (акцентный контур + лёгкая заливка Cassette Futurism)
+            GUI.color = new Color(h.Accent.r, h.Accent.g, h.Accent.b, hover ? 0.96f : 0.90f);
+            GUI.DrawTexture(keyR, white);
+            GUI.color = Color.white;
+            hudKeyStyle.normal.textColor = Color.white;
+            GUI.Label(keyR, keyText, hudKeyStyle);
+
+            if (clickable && GUI.Button(fullRow, GUIContent.none, GUIStyle.none))
+                clicked = i;
+        }
+
+        GUI.color = Color.white;
+        return clicked;
+    }
+
     public static void DrawTileBackground(Rect r, bool hover, bool enabled)
     {
         EnsureInitialized();
-        GUI.color = enabled ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.55f);
+        GUI.color = enabled ? Color.white : new Color(0.85f, 0.85f, 0.85f, 0.65f);
         GUI.DrawTexture(r, hover ? tileHoverTex : tileNormalTex, ScaleMode.StretchToFill);
         GUI.color = Color.white;
     }
@@ -456,7 +576,7 @@ public static class MuseumUITheme
     public static void DrawDivider(Rect r)
     {
         Texture2D white = Texture2D.whiteTexture;
-        GUI.color = new Color(Hairline.r, Hairline.g, Hairline.b, 0.25f);
+        GUI.color = new Color(Hairline.r, Hairline.g, Hairline.b, 0.30f);
         GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1f), white);
         DrawCassetteRibbon(new Rect(r.x, r.y, Mathf.Min(56f, r.width * 0.16f), 2f), 0.9f);
         GUI.color = Color.white;
@@ -465,14 +585,14 @@ public static class MuseumUITheme
     public static void DrawScrollbar(Rect track, float scroll, float maxScroll, float viewHeight, float contentHeight)
     {
         Texture2D white = Texture2D.whiteTexture;
-        GUI.color = new Color(0.05f, 0.06f, 0.08f, 0.72f);
+        GUI.color = new Color(0.88f, 0.87f, 0.84f, 0.80f);
         GUI.DrawTexture(track, white);
         DrawOutline(track, 1f, Hairline);
 
         float thumbH = Mathf.Max(30f, track.height * (viewHeight / Mathf.Max(contentHeight, 1f)));
         float thumbY = track.y + (track.height - thumbH) * Mathf.Clamp01(scroll / Mathf.Max(maxScroll, 0.001f));
         Rect thumb = new Rect(track.x + 1f, thumbY, track.width - 2f, thumbH);
-        GUI.color = SonySilver;
+        GUI.color = InkGraphite;
         GUI.DrawTexture(thumb, white);
         GUI.color = TapeGreen;
         GUI.DrawTexture(new Rect(thumb.x, thumb.y, thumb.width, 3f), white);
@@ -494,7 +614,7 @@ public static class MuseumUITheme
         return new Rect(r.x + pad, r.y + pad, Mathf.Max(0f, r.width - 2f * pad), Mathf.Max(0f, r.height - 2f * pad));
     }
 
-    // ---------- процедурные текстуры CRT-стекла и микро-зерна ----------
+    // ---------- процедурные текстуры светлого Astro-Punk зерна и плоских кнопок ----------
 
     static Texture2D BuildFlatTexture(Color c)
     {
@@ -506,8 +626,8 @@ public static class MuseumUITheme
         return tex;
     }
 
-    // Деликатное 1:1 плёночное зерно + еле заметные CRT-строки развёртки (3px шаг)
-    static Texture2D BuildCrtGlassGrainTile(int w, int h)
+    // Деликатное 1:1 точечное бумажное зерно Astro-Punk (на светлом фоне даёт благородную печатную фактуру)
+    static Texture2D BuildPaperGrainTile(int w, int h)
     {
         Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
         tex.wrapMode = TextureWrapMode.Repeat;
@@ -516,17 +636,16 @@ public static class MuseumUITheme
         Color[] px = new Color[w * h];
         for (int y = 0; y < h; y++)
         {
-            bool scanline = (y % 3) == 0;
             for (int x = 0; x < w; x++)
             {
                 uint h1 = (uint)(x * 374761393 + y * 668265263);
                 h1 = (h1 ^ (h1 >> 13)) * 1274126177u;
                 float r1 = (h1 & 1023u) / 1023f;
 
-                if (r1 < 0.055f)
-                    px[y * w + x] = new Color(0.95f, 0.92f, 0.86f, 0.055f);
-                else if (scanline)
-                    px[y * w + x] = new Color(0f, 0f, 0f, 0.09f);
+                if (r1 < 0.045f)
+                    px[y * w + x] = new Color(0.10f, 0.11f, 0.14f, 0.048f);
+                else if (r1 > 0.965f)
+                    px[y * w + x] = new Color(1.00f, 1.00f, 1.00f, 0.10f);
                 else
                     px[y * w + x] = Color.clear;
             }

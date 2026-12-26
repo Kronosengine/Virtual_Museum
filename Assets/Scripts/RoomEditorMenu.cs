@@ -15,7 +15,7 @@ using UnityEngine;
 public partial class RoomEditor
 {
     private enum MenuTab { Items, Rooms }
-    private enum ItemFilter { All, Furniture3D, Awards3D, Uploaded, Basic }
+    private enum ItemFilter { All, Special, Furniture3D, Awards3D, Uploaded, Basic }
 
     private class Entry
     {
@@ -26,6 +26,7 @@ public partial class RoomEditor
         public string type = "furniture";
         public string shape = "cube";
         public string model;
+        public string specialType = "";
         public string label;
         public string info;
         public Color color = Color.white;
@@ -46,6 +47,12 @@ public partial class RoomEditor
     private bool refreshingCatalog;
 
     private Entry newRoomModel;                 // выбранная модель для новой комнаты
+    private bool creatingParametricRoom;        // режим создания пустой параметрической комнаты
+    private string paramWText = "28", paramLText = "28", paramHText = "14";
+    private string paramSurfaceKey = "N";       // выбранная поверхность в конструкторе ("FLOOR","CEILING","N","S","E","W")
+    private bool paramShowSurfaceTexPicker;
+    private int paramWindowTexPickerIdx = -1;
+    private bool paramUploadingMedia;
     private string newRoomTitle = "", newRoomId = "";
     private string confirmDeleteId;             // комната, у которой нажали «Удалить» один раз
     private string menuMessage = "";
@@ -65,6 +72,9 @@ public partial class RoomEditor
         menuMessage = "";
         confirmDeleteId = null;
         newRoomModel = null;
+        creatingParametricRoom = false;
+        paramShowSurfaceTexPicker = false;
+        paramWindowTexPickerIdx = -1;
         if (movement != null) movement.enabled = false;   // иначе клик по панели снова захватит курсор
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -144,11 +154,12 @@ public partial class RoomEditor
         return s.Replace('_', ' ');
     }
 
-    static bool IsBilliardServerModel(string fileNameWithoutExt)
+    static bool IsSpecialDedicatedModel(string fileNameWithoutExt)
     {
         string low = (fileNameWithoutExt ?? "").ToLowerInvariant();
         return (low.Contains("billiard") && low.Contains("table"))
-            || (low.Contains("cue") && low.Contains("rack"));
+            || (low.Contains("cue") && low.Contains("rack"))
+            || low == "framed_painting";
     }
 
     static string FindServerModelByPredicate(Func<string, bool> predicate)
@@ -175,8 +186,8 @@ public partial class RoomEditor
         foreach (string rel in ModelStore.ListFiles(folder))
         {
             string rawName = Path.GetFileNameWithoutExtension(rel);
-            // Бильярдный стол и стойку показываем в отдельной категории «Бильярд (интерактив)» без дублей
-            if (IsBilliardServerModel(rawName)) continue;
+            // Спецобъекты (бильярд, стойка киев, картина в раме) показываем в разделе «Спецобъекты» без дублей
+            if (IsSpecialDedicatedModel(rawName)) continue;
 
             string display = FriendlyModelTitle(rawName);
             allItems.Add(new Entry
@@ -199,24 +210,46 @@ public partial class RoomEditor
         allItems.Clear();
         roomModelEntries.Clear();
 
-        // 0. Интерактивный бильярд: берём .glb с сервера (как остальные предметы), а если офлайн — встроенный запасной вариант
+        // 0. Спецобъекты (интерактив: Картина-галерея, Мольберт, ТВ-экран, Бильярд)
+        string serverFramedPainting = FindServerModelByPredicate(n => n.Equals("Framed_Painting", StringComparison.OrdinalIgnoreCase));
         string serverBilliardTable = FindServerModelByPredicate(n => n.ToLowerInvariant().Contains("billiard") && n.ToLowerInvariant().Contains("table"));
         string serverCueRack = FindServerModelByPredicate(n => n.ToLowerInvariant().Contains("cue") && n.ToLowerInvariant().Contains("rack"));
 
         allItems.Add(new Entry
         {
-            category = "Бильярд (интерактив)", filterGroup = ItemFilter.Furniture3D, title = "Бильярдный стол",
+            category = "Спецобъекты (интерактив)", filterGroup = ItemFilter.Special, title = "Картина в раме",
+            baseId = "Framed_Painting", type = "portal",
+            shape = "cube", model = serverFramedPainting, specialType = "canvas",
+            label = "Новая картина", color = new Color(0.84f, 0.66f, 0.28f), scale = Vector3.one
+        });
+        allItems.Add(new Entry
+        {
+            category = "Спецобъекты (интерактив)", filterGroup = ItemFilter.Special, title = "Мольберт (галерея)",
+            baseId = "Easel_Gallery", type = "interactive",
+            shape = "easel", model = null, specialType = "easel",
+            label = "Мольберт", color = new Color(0.55f, 0.36f, 0.20f), scale = Vector3.one
+        });
+        allItems.Add(new Entry
+        {
+            category = "Спецобъекты (интерактив)", filterGroup = ItemFilter.Special, title = "ТВ-экран (видео)",
+            baseId = "TV_Screen", type = "interactive",
+            shape = "tv_screen", model = null, specialType = "tv_screen",
+            label = "ТВ-экран", color = new Color(0.18f, 0.45f, 0.68f), scale = Vector3.one
+        });
+        allItems.Add(new Entry
+        {
+            category = "Спецобъекты (интерактив)", filterGroup = ItemFilter.Special, title = "Бильярдный стол",
             baseId = "Billiard_Table", type = "furniture",
             shape = serverBilliardTable != null ? "cube" : "billiard_table",
-            model = serverBilliardTable,
+            model = serverBilliardTable, specialType = "billiard_table",
             color = new Color(0.10f, 0.45f, 0.28f), scale = Vector3.one
         });
         allItems.Add(new Entry
         {
-            category = "Бильярд (интерактив)", filterGroup = ItemFilter.Furniture3D, title = "Стойка с киями",
+            category = "Спецобъекты (интерактив)", filterGroup = ItemFilter.Special, title = "Стойка с киями",
             baseId = "Billiard_Cue_Rack", type = "interactive",
             shape = serverCueRack != null ? "cube" : "cue_rack",
-            model = serverCueRack,
+            model = serverCueRack, specialType = "cue_rack",
             label = "Стойка с киями", info = "Подойдите и нажмите E, чтобы взять или поставить бильярдный кий.",
             color = new Color(0.45f, 0.28f, 0.14f), scale = Vector3.one
         });
@@ -370,6 +403,7 @@ public partial class RoomEditor
             o.type = e.type;
             o.shape = e.shape;
             o.model = e.model;
+            o.specialType = e.specialType ?? "";
             o.label = e.label;
             o.info = e.info;
             o.color = Hex(e.color);
@@ -405,10 +439,18 @@ public partial class RoomEditor
             else if (baseLow == "framed_painting")
             {
                 o.type = "portal";
-                o.label = "Картина";
+                o.specialType = "canvas";
+                o.label = "Новая картина";
                 o.interactionConfigured = true;
-                o.eEnabled = true;
+                o.eEnabled = false;
                 o.eMode = "room";
+                o.fEnabled = false;
+                o.cEnabled = false;
+            }
+            else if (o.specialType == "easel" || o.specialType == "tv_screen")
+            {
+                o.interactionConfigured = true;
+                o.eEnabled = false;
                 o.fEnabled = false;
                 o.cEnabled = false;
             }
@@ -628,9 +670,10 @@ public partial class RoomEditor
     {
         if (!RequireRoomAccess()) return;
         if (selected == null || selected.data == null) return;
-        if (!string.IsNullOrEmpty(selected.data.GetSpecialType()))
+        string selSp = selected.data.GetSpecialType();
+        if (!string.IsNullOrEmpty(selSp) && selSp != "canvas" && selSp != "easel")
         {
-            menuMessage = "Спецобъект (например бильярд) нельзя назначить обычным порталом.";
+            menuMessage = "Этот спецобъект нельзя назначить обычным порталом.";
             return;
         }
         if (!RoomNavigation.CanLinkTeleportTo(loader.CurrentRoomId, r.id, loader.Data, out string err, out string warn))
@@ -836,7 +879,8 @@ public partial class RoomEditor
 
         GUILayout.BeginHorizontal();
         FilterButton("Все", ItemFilter.All);
-        FilterButton("Столы", ItemFilter.Furniture3D);
+        FilterButton("Спец", ItemFilter.Special);
+        FilterButton("Мебель", ItemFilter.Furniture3D);
         FilterButton("Награды", ItemFilter.Awards3D);
         FilterButton("Свои", ItemFilter.Uploaded);
         FilterButton("Базовые", ItemFilter.Basic);
@@ -947,20 +991,34 @@ public partial class RoomEditor
 
         // --- создание комнаты ---
         GUILayout.Space(14f);
-        GUILayout.Label("НОВАЯ КОМНАТА (ЗАГРУЗКА .BLEND / .GLB С ПК)", headerStyle);
+        GUILayout.Label("НОВАЯ КОМНАТА (.BLEND / .GLB / КОНСТРУКТОР)", headerStyle);
         if (!Session.CanCreateRooms())
         {
             GUILayout.Label("Создание новых комнат доступно администратору или модератору с ключом CREATE_ROOMS.", smallStyle);
+        }
+        else if (creatingParametricRoom)
+        {
+            DrawCreateParametricRoomForm();
         }
         else if (newRoomModel == null)
         {
             GUILayout.BeginHorizontal();
             GUI.enabled = !uploadingRoom;
-            if (GUILayout.Button(uploadingRoom ? "Конвертация..." : "+ Загрузить .blend (со светом)", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(36f)))
+            if (GUILayout.Button(uploadingRoom ? "Конвертация..." : "+ .blend (со светом)", MuseumUITheme.PrimaryCtaButton, GUILayout.Height(34f)))
                 Defer(() => UploadRoomFileAsync(true));
-            GUILayout.Space(6f);
-            if (GUILayout.Button("+ Загрузить .glb комнату", buttonStyle, GUILayout.Height(36f)))
+            GUILayout.Space(4f);
+            if (GUILayout.Button("+ .glb модель", buttonStyle, GUILayout.Height(34f)))
                 Defer(() => UploadRoomFileAsync(false));
+            GUILayout.Space(4f);
+            if (GUILayout.Button("+ Пустая комната", MuseumUITheme.ButtonTabActive, GUILayout.Height(34f)))
+                Defer(() =>
+                {
+                    creatingParametricRoom = true;
+                    newRoomTitle = "Новый зал";
+                    newRoomId = EnsureUniqueRoomId("hall_" + (roomList.Count + 1));
+                    paramWText = "28"; paramLText = "28"; paramHText = "14";
+                    menuMessage = "";
+                });
             GUI.enabled = true;
             GUILayout.EndHorizontal();
             GUILayout.Space(6f);
@@ -1008,7 +1066,8 @@ public partial class RoomEditor
         GUILayout.Label("ВСЕ КОМНАТЫ", headerStyle);
 
         bool canEditCurrent = CanEditCurrentRoom();
-        bool objCanLink = canEditCurrent && selected != null && selected.data != null && string.IsNullOrEmpty(selected.data.GetSpecialType());
+        string curSelSp = selected != null && selected.data != null ? selected.data.GetSpecialType() : "";
+        bool objCanLink = canEditCurrent && selected != null && selected.data != null && (string.IsNullOrEmpty(curSelSp) || curSelSp == "canvas" || curSelSp == "easel");
         GUILayout.Label(objCanLink
             ? "Выбран объект: кнопка «Привязать» назначит на него телепорт [E] в выбранную комнату (или нажмите I для полной настройки E/F/C)."
             : "Выберите любой объект (ЛКМ) и нажмите «Привязать» или клавишу I, чтобы назначить на него телепорт [E].", smallStyle);
@@ -1076,7 +1135,11 @@ public partial class RoomEditor
 
         Bounds b;
         bool hasBounds = loader.TryGetRoomModelBounds(out b);
-        if (!hasBounds)
+        if (loader.Data != null && loader.Data.isParametric)
+        {
+            DrawParametricRoomEditor(canEdit);
+        }
+        else if (!hasBounds)
         {
             GUILayout.Label(title + ": у комнаты нет модели .glb (стены строятся из простых блоков).", smallStyle);
         }

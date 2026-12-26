@@ -803,7 +803,7 @@ public class MuseumAppUI : MonoBehaviour
             alignment = TextAnchor.MiddleLeft,
             clipping = TextClipping.Clip
         };
-        roomChipStyle.normal.textColor = new Color(0.88f, 0.85f, 0.77f, 1f);
+        roomChipStyle.normal.textColor = MuseumUITheme.SlateMuted;
 
         keyRowStyle = new GUIStyle(MuseumUITheme.ButtonSmall)
         {
@@ -818,7 +818,7 @@ public class MuseumAppUI : MonoBehaviour
             fontSize = 16,
             alignment = TextAnchor.MiddleLeft
         };
-        darkTitleStyle.normal.textColor = MuseumUITheme.LabelPaper;
+        darkTitleStyle.normal.textColor = MuseumUITheme.InkGraphite;
     }
 
     void OnGUI()
@@ -923,7 +923,7 @@ public class MuseumAppUI : MonoBehaviour
         float chipX = 290f;
         if (leftMaxX - chipX > 140f)
         {
-            GUI.color = new Color(0.95f, 0.90f, 0.80f, 0.25f);
+            GUI.color = MuseumUITheme.Hairline;
             GUI.DrawTexture(new Rect(chipX - 10f, 11f, 1f, TopBarHeight - 28f), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
@@ -1025,7 +1025,7 @@ public class MuseumAppUI : MonoBehaviour
     void DrawActiveModal(float w, float h)
     {
         float topOffset = IsTopBarVisible ? TopBarHeight : 0f;
-        GUI.color = new Color(0.06f, 0.07f, 0.09f, 0.48f);
+        GUI.color = new Color(0.06f, 0.07f, 0.09f, 0.34f);
         GUI.DrawTexture(new Rect(0f, topOffset, w, h - topOffset), Texture2D.whiteTexture);
         GUI.color = Color.white;
 

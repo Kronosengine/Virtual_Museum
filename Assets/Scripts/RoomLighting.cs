@@ -216,6 +216,7 @@ public static class RoomLighting
                 || n.Contains("лампа") || n.Contains("lamp") || n.Contains("светильн") || n.Contains("подвес")
                 || n.Contains("led") || n.Contains("шина") || n.Contains("спот") || n.Contains("бра")
                 || n.Contains("фонарь") || n.Contains("candle") || n.Contains("skylight") || n.Contains("окно")
+                || n.Contains("window") || n.Contains("win_") || n.Contains("_surface")
                 || n.Contains("остекл") || n.Contains("витраж") || n.Contains("панорам")
                 || n.Contains("плющ") || n.Contains("ivy") || n.Contains("гирлянд") || n.Contains("лоза");
 

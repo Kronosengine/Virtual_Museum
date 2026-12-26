@@ -258,8 +258,8 @@ public class MediaViewerUI : MonoBehaviour
         float controlsH = mode == Mode.Video ? 74f : (string.IsNullOrWhiteSpace(author) && string.IsNullOrWhiteSpace(caption) ? 34f : 62f);
         Rect frame = new Rect(panel.x + pad, contentTop, panel.width - pad * 2f, panel.yMax - contentTop - controlsH - 12f);
 
-        // Тёмная подложка для медиа
-        GUI.color = MuseumUITheme.CasingDark;
+        // Тёмная кино-подложка внутри светлого окна, чтобы фото и видео не слепили рамкой
+        GUI.color = new Color(0.075f, 0.085f, 0.105f, 1f);
         GUI.DrawTexture(frame, Texture2D.whiteTexture);
         GUI.color = Color.white;
 
@@ -272,6 +272,7 @@ public class MediaViewerUI : MonoBehaviour
             else
             {
                 GUIStyle wait = new GUIStyle(MuseumUITheme.ToastStyle) { alignment = TextAnchor.MiddleCenter };
+                wait.normal.textColor = Color.white;
                 GUI.Label(frame, loadingImage ? "ЗАГРУЗКА ИЗОБРАЖЕНИЯ..." : statusText, wait);
             }
 
@@ -297,6 +298,7 @@ public class MediaViewerUI : MonoBehaviour
             else
             {
                 GUIStyle wait = new GUIStyle(MuseumUITheme.ToastStyle) { alignment = TextAnchor.MiddleCenter };
+                wait.normal.textColor = Color.white;
                 GUI.Label(frame, statusText, wait);
             }
 

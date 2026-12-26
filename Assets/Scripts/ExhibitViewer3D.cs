@@ -1,11 +1,13 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 // Полноэкранный (edge-to-edge 100%) 3D-осмотр любого экспоната по клавише C:
-// - Живая 3D-сцена на весь экран (слой 30) с мягкой инерцией вращения и зума + ретро-голографическое кольцо-подиум
-// - Никаких тяжёлых модальных коробок: полупрозрачный минималистичный HUD поверх живого 3D
-// - Справа: складываемая полупрозрачная карточка с описанием и автором (можно скрыть в 1 клик)
-// - ЛКМ в любом месте экрана: вращение 360°, Колёсико: плавный зум, R: сброс, C / Esc: выход
+// - Настоящая светлая архитектурная 3D-студия (слой 30) с тёплым направленным солнцем справа,
+//   мягкими реальными тенями на подиум, диагональными солнечными лучами и отражениями!
+// - Экспонат строго по центру экрана (никаких боковых текстовых окон — описание живёт на F).
+// - В правом нижнем углу — аккуратные подсказки управления в стиле Cassette Futurism (поддерживают клик и клавиатуру).
 public class ExhibitViewer3D : MonoBehaviour
 {
     private const int StudioLayer = 30;
@@ -18,26 +20,26 @@ public class ExhibitViewer3D : MonoBehaviour
     private bool active;
     private Transform studioRoot;
     private Transform pivot;
-    private Transform turntableRing;
+    private Transform studioFloorRoot;
+    private Transform sunShaftsRoot;
     private Camera studioCam;
+    private ReflectionProbe studioProbe;
     private RenderTexture rt;
     private GameObject clonedModel;
+    private Texture2D sunRayTex;
 
     private string exhibitTitle = "";
     private string exhibitAuthor = "";
-    private string exhibitDesc = "";
-    private bool showInfoDrawer = true;
-    private Vector2 descScroll;
 
-    private float yaw = -28f, targetYaw = -28f;
-    private float pitch = 15f, targetPitch = 15f;
-    private float distance = 3.1f, targetDistance = 3.1f;
+    private float yaw = -26f, targetYaw = -26f;
+    private float pitch = 14f, targetPitch = 14f;
+    private float distance = 3.15f, targetDistance = 3.15f;
     private bool autoRotate = true;
     private bool dragging;
     private Vector2 lastMouse;
-    private Rect infoDrawerRect;
 
-    private GUIStyle bigTitleStyle, tagStyle, authorStyle, dockHintStyle;
+    private GUIStyle bigTitleStyle, tagStyle, authorStyle;
+    private readonly List<MuseumUITheme.ControlHint> hudHints = new List<MuseumUITheme.ControlHint>(6);
 
     static ExhibitViewer3D EnsureInstance()
     {
@@ -66,53 +68,191 @@ public class ExhibitViewer3D : MonoBehaviour
         studioCam = camGo.AddComponent<Camera>();
         studioCam.enabled = false;
         studioCam.clearFlags = CameraClearFlags.SolidColor;
-        studioCam.backgroundColor = new Color(0.068f, 0.078f, 0.102f, 1f);
+        studioCam.backgroundColor = new Color(0.895f, 0.875f, 0.838f, 1f); // тёплый солнечный алебастр
         studioCam.cullingMask = 1 << StudioLayer;
         studioCam.fieldOfView = 30f;
         studioCam.nearClipPlane = 0.05f;
-        studioCam.farClipPlane = 60f;
+        studioCam.farClipPlane = 80f;
         studioCam.allowHDR = true;
 
-        // 3-точечный студийный свет (только на слой 30)
-        MakeStudioLight("KeyLight", Quaternion.Euler(34f, -38f, 0f), new Color(1.0f, 0.96f, 0.90f), 1.40f);
-        MakeStudioLight("FillLight", Quaternion.Euler(20f, 128f, 0f), new Color(0.78f, 0.88f, 1.0f), 0.72f);
-        MakeStudioLight("RimLight", Quaternion.Euler(-16f, 165f, 0f), new Color(1.0f, 0.84f, 0.65f), 0.85f);
+        // 1. ГЛАВНОЕ ТЁПЛОЕ СОЛНЦЕ СПРАВА-СВЕРХУ С РЕАЛЬНЫМИ МЯГКИМИ ТЕНЯМИ!
+        Light keySun = MakeStudioLight("StudioSunRight", Quaternion.Euler(34f, -56f, 0f), new Color(1.00f, 0.94f, 0.82f), 1.65f);
+        keySun.shadows = LightShadows.Soft;
+        keySun.shadowStrength = 0.56f;
+        keySun.shadowBias = 0.015f;
+        keySun.shadowNormalBias = 0.12f;
+        keySun.shadowResolution = LightShadowResolution.VeryHigh;
 
-        // Тонкое техническое кольцо-подиум (эстетика MSX / Sony wireframe display) под объектом
-        BuildTurntableRing();
+        // 2. Прохладный небесный заполняющий свет слева (чтобы теневая сторона была воздушной, а не чёрной)
+        MakeStudioLight("StudioSkyFillLeft", Quaternion.Euler(26f, 118f, 0f), new Color(0.80f, 0.89f, 1.00f), 0.62f);
+
+        // 3. Золотистый контровой рим-свет сзади-справа для выразительного силуэта
+        MakeStudioLight("StudioWarmRim", Quaternion.Euler(14f, -148f, 0f), new Color(1.00f, 0.86f, 0.64f), 0.78f);
+
+        // 4. Мягкий тёплый точечный блик справа на уровне экспоната (подчёркивает фактуру дерева/металла)
+        GameObject accentGo = new GameObject("StudioSunAccentPoint");
+        accentGo.transform.SetParent(studioRoot, false);
+        accentGo.transform.localPosition = new Vector3(3.2f, 1.9f, -1.6f);
+        Light pt = accentGo.AddComponent<Light>();
+        pt.type = LightType.Point;
+        pt.color = new Color(1.00f, 0.91f, 0.74f);
+        pt.intensity = 1.45f;
+        pt.range = 12f;
+        pt.shadows = LightShadows.None;
+        pt.cullingMask = 1 << StudioLayer;
+
+        // 5. Светлая галерейная студия: матовый пол-тенеприёмник + тонкий круглый подиум + полусфера-циклорама
+        BuildGalleryStage();
+
+        // 6. Диагональные солнечные лучи справа сверху
+        BuildSunbeamShafts();
+
+        // 7. Студийный ReflectionProbe (чтобы золото, стекло и металлы красиво отражали солнечный свет)
+        GameObject probeGo = new GameObject("StudioProbe");
+        probeGo.transform.SetParent(studioRoot, false);
+        probeGo.transform.localPosition = new Vector3(0f, 0.4f, 0f);
+        studioProbe = probeGo.AddComponent<ReflectionProbe>();
+        studioProbe.mode = ReflectionProbeMode.Realtime;
+        studioProbe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+        studioProbe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+        studioProbe.cullingMask = 1 << StudioLayer;
+        studioProbe.clearFlags = ReflectionProbeClearFlags.SolidColor;
+        studioProbe.backgroundColor = new Color(0.95f, 0.92f, 0.86f, 1f);
+        studioProbe.size = new Vector3(14f, 14f, 14f);
+        studioProbe.resolution = 128;
+        studioProbe.intensity = 1.15f;
+        studioProbe.boxProjection = false;
     }
 
-    void BuildTurntableRing()
+    void BuildGalleryStage()
     {
-        GameObject ringGo = new GameObject("StudioTurntableRing");
-        ringGo.transform.SetParent(studioRoot, false);
-        ringGo.transform.localPosition = new Vector3(0f, -1.08f, 0f);
-        turntableRing = ringGo.transform;
+        GameObject stageGo = new GameObject("StudioFloorStage");
+        stageGo.transform.SetParent(studioRoot, false);
+        stageGo.transform.localPosition = new Vector3(0f, -1.05f, 0f);
+        studioFloorRoot = stageGo.transform;
 
+        // Широкий матовый галерейный пол, принимающий мягкую тень от солнца справа
+        GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        floor.name = "StudioFloor";
+        DestroyImmediate(floor.GetComponent<Collider>());
+        floor.transform.SetParent(stageGo.transform, false);
+        floor.transform.localPosition = new Vector3(0f, -0.05f, 0f);
+        floor.transform.localScale = new Vector3(24f, 0.05f, 24f);
+        Renderer floorR = floor.GetComponent<Renderer>();
+        Material floorMat = new Material(Shader.Find("Standard"));
+        floorMat.color = new Color(0.915f, 0.896f, 0.862f, 1f);
+        floorMat.SetFloat("_Metallic", 0.02f);
+        floorMat.SetFloat("_Glossiness", 0.18f);
+        floorR.sharedMaterial = floorMat;
+        floorR.shadowCastingMode = ShadowCastingMode.Off;
+        floorR.receiveShadows = true;
+
+        // Минималистичный тонкий круглый выставочный подиум прямо под экспонатом
+        GameObject plinth = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        plinth.name = "GalleryPlinth";
+        DestroyImmediate(plinth.GetComponent<Collider>());
+        plinth.transform.SetParent(stageGo.transform, false);
+        plinth.transform.localPosition = new Vector3(0f, 0.015f, 0f);
+        plinth.transform.localScale = new Vector3(2.55f, 0.018f, 2.55f);
+        Renderer plinthR = plinth.GetComponent<Renderer>();
+        Material plinthMat = new Material(Shader.Find("Standard"));
+        plinthMat.color = new Color(0.965f, 0.955f, 0.935f, 1f);
+        plinthMat.SetFloat("_Metallic", 0.05f);
+        plinthMat.SetFloat("_Glossiness", 0.35f);
+        plinthR.sharedMaterial = plinthMat;
+        plinthR.shadowCastingMode = ShadowCastingMode.Off;
+        plinthR.receiveShadows = true;
+
+        // Тонкая градусная окружность по краю подиума (аккуратная графика Cassette Futurism)
         Material lineMat = new Material(Shader.Find("Sprites/Default"));
-        AddRingLine(ringGo.transform, "OuterRing", 1.32f, 72, new Color(0.92f, 0.90f, 0.84f, 0.24f), 0.012f, lineMat);
-        AddRingLine(ringGo.transform, "InnerRing", 0.96f, 64, new Color(0.29f, 0.58f, 0.86f, 0.28f), 0.008f, lineMat);
+        AddRingLine(stageGo.transform, "OuterRing", 1.38f, 72, new Color(0.14f, 0.16f, 0.21f, 0.22f), 0.009f, lineMat);
+        AddRingLine(stageGo.transform, "AccentRing", 1.31f, 72, new Color(0.86f, 0.56f, 0.22f, 0.30f), 0.006f, lineMat);
 
-        // 4 короткие градусные засечки по сторонам света
-        for (int i = 0; i < 4; i++)
+        // Тёплое световое пятно от окна справа на фоне (мягкий градиентный диск позади-справа)
+        sunRayTex = BuildSoftSunBeamTexture(128, 128);
+        GameObject sunGlow = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        sunGlow.name = "RightSunWindowGlow";
+        DestroyImmediate(sunGlow.GetComponent<Collider>());
+        sunGlow.transform.SetParent(studioRoot, false);
+        sunGlow.transform.localPosition = new Vector3(5.2f, 3.0f, 5.8f);
+        sunGlow.transform.localScale = new Vector3(11f, 11f, 1f);
+        sunGlow.transform.LookAt(studioRoot.position + new Vector3(-2f, -0.5f, -4f));
+        Renderer glowR = sunGlow.GetComponent<Renderer>();
+        Material glowMat = new Material(Shader.Find("Sprites/Default"));
+        glowMat.mainTexture = sunRayTex;
+        glowMat.color = new Color(1.00f, 0.93f, 0.76f, 0.55f);
+        glowR.sharedMaterial = glowMat;
+        glowR.shadowCastingMode = ShadowCastingMode.Off;
+        glowR.receiveShadows = false;
+
+        SetLayerRecursive(stageGo.transform, StudioLayer);
+        SetLayerRecursive(sunGlow.transform, StudioLayer);
+    }
+
+    void BuildSunbeamShafts()
+    {
+        GameObject shafts = new GameObject("StudioSunShafts");
+        shafts.transform.SetParent(studioRoot, false);
+        sunShaftsRoot = shafts.transform;
+
+        if (sunRayTex == null) sunRayTex = BuildSoftSunBeamTexture(128, 128);
+        Material rayMat = new Material(Shader.Find("Sprites/Default"));
+        rayMat.mainTexture = sunRayTex;
+        rayMat.color = new Color(1.00f, 0.94f, 0.78f, 0.20f);
+
+        Vector3[] positions =
         {
-            float ang = i * Mathf.PI * 0.5f;
-            GameObject tick = new GameObject("Tick_" + i);
-            tick.transform.SetParent(ringGo.transform, false);
-            LineRenderer lr = tick.AddComponent<LineRenderer>();
-            lr.useWorldSpace = false;
-            lr.positionCount = 2;
-            lr.startWidth = 0.012f;
-            lr.endWidth = 0.012f;
-            lr.sharedMaterial = lineMat;
-            Color tc = i == 0 ? MuseumUITheme.TapeGreen : new Color(0.92f, 0.90f, 0.84f, 0.35f);
-            lr.startColor = tc;
-            lr.endColor = tc;
-            lr.SetPosition(0, new Vector3(Mathf.Cos(ang) * 1.24f, 0f, Mathf.Sin(ang) * 1.24f));
-            lr.SetPosition(1, new Vector3(Mathf.Cos(ang) * 1.44f, 0f, Mathf.Sin(ang) * 1.44f));
+            new Vector3(1.55f, 1.35f, 1.25f),
+            new Vector3(2.25f, 1.65f, 0.40f),
+            new Vector3(0.95f, 1.15f, 2.05f),
+        };
+        Vector3[] scales =
+        {
+            new Vector3(2.1f, 7.5f, 1f),
+            new Vector3(1.5f, 7.2f, 1f),
+            new Vector3(1.8f, 6.8f, 1f),
+        };
+
+        for (int i = 0; i < positions.Length; i++)
+        {
+            GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            q.name = "SunBeam_" + i;
+            DestroyImmediate(q.GetComponent<Collider>());
+            q.transform.SetParent(shafts.transform, false);
+            q.transform.localPosition = positions[i];
+            q.transform.localRotation = Quaternion.Euler(6f, -18f, 34f); // диагональные лучи сверху-справа вниз-влево
+            q.transform.localScale = scales[i];
+            Renderer qr = q.GetComponent<Renderer>();
+            qr.sharedMaterial = rayMat;
+            qr.shadowCastingMode = ShadowCastingMode.Off;
+            qr.receiveShadows = false;
         }
 
-        SetLayerRecursive(ringGo.transform, StudioLayer);
+        SetLayerRecursive(shafts.transform, StudioLayer);
+    }
+
+    static Texture2D BuildSoftSunBeamTexture(int w, int h)
+    {
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            float v = (y + 0.5f) / h;
+            float fadeY = Mathf.Sin(v * Mathf.PI) * Mathf.Lerp(0.35f, 1.0f, v);
+            for (int x = 0; x < w; x++)
+            {
+                float u = (x + 0.5f) / w;
+                float dx = (u - 0.5f) * 2f;
+                float fadeX = Mathf.Pow(Mathf.Clamp01(1f - dx * dx), 2.2f);
+                float a = fadeX * fadeY;
+                px[y * w + x] = new Color(1f, 1f, 1f, a);
+            }
+        }
+        tex.SetPixels(px);
+        tex.Apply();
+        return tex;
     }
 
     static void AddRingLine(Transform parent, string name, float radius, int segs, Color col, float width, Material mat)
@@ -128,14 +268,16 @@ public class ExhibitViewer3D : MonoBehaviour
         lr.sharedMaterial = mat;
         lr.startColor = col;
         lr.endColor = col;
+        lr.shadowCastingMode = ShadowCastingMode.Off;
+        lr.receiveShadows = false;
         for (int i = 0; i < segs; i++)
         {
             float a = ((float)i / segs) * Mathf.PI * 2f;
-            lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+            lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0.036f, Mathf.Sin(a) * radius));
         }
     }
 
-    void MakeStudioLight(string name, Quaternion rot, Color col, float intensity)
+    Light MakeStudioLight(string name, Quaternion rot, Color col, float intensity)
     {
         GameObject go = new GameObject(name);
         go.transform.SetParent(studioRoot, false);
@@ -146,12 +288,13 @@ public class ExhibitViewer3D : MonoBehaviour
         l.intensity = intensity;
         l.shadows = LightShadows.None;
         l.cullingMask = 1 << StudioLayer;
+        return l;
     }
 
-    public static void Open(RoomObject target, string resolvedDescription)
+    public static void Open(RoomObject target, string resolvedDescription = "")
     {
         if (target == null) return;
-        EnsureInstance().OpenInternal(target, resolvedDescription);
+        EnsureInstance().OpenInternal(target);
     }
 
     public static void Close(bool relockCursor = true)
@@ -160,7 +303,7 @@ public class ExhibitViewer3D : MonoBehaviour
             instance.CloseInternal(relockCursor);
     }
 
-    void OpenInternal(RoomObject target, string resolvedDescription)
+    void OpenInternal(RoomObject target)
     {
         EnsureStudio();
         CleanupModel();
@@ -168,9 +311,6 @@ public class ExhibitViewer3D : MonoBehaviour
         ObjectData d = target.data;
         exhibitTitle = d != null && !string.IsNullOrEmpty(d.label) ? d.label : (d != null && !string.IsNullOrEmpty(d.id) ? d.id : target.name);
         exhibitAuthor = d != null ? (d.author ?? "") : "";
-        exhibitDesc = resolvedDescription ?? "";
-        showInfoDrawer = !string.IsNullOrWhiteSpace(exhibitDesc) || !string.IsNullOrWhiteSpace(exhibitAuthor);
-        descScroll = Vector2.zero;
 
         clonedModel = Instantiate(target.gameObject);
         clonedModel.name = "InspectedExhibitClone";
@@ -193,12 +333,20 @@ public class ExhibitViewer3D : MonoBehaviour
         Renderer[] rs = clonedModel.GetComponentsInChildren<Renderer>(true);
         if (rs.Length > 0)
         {
+            foreach (Renderer r in rs)
+            {
+                if (r == null) continue;
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
+                r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+            }
+
             Bounds b = rs[0].bounds;
             for (int i = 1; i < rs.Length; i++)
                 if (rs[i] != null) b.Encapsulate(rs[i].bounds);
 
             float radius = Mathf.Max(b.extents.magnitude, 0.05f);
-            float scaleFactor = 1.12f / radius;
+            float scaleFactor = 1.10f / radius;
             clonedModel.transform.localScale = Vector3.one * scaleFactor;
 
             Bounds b2 = rs[0].bounds;
@@ -207,10 +355,13 @@ public class ExhibitViewer3D : MonoBehaviour
 
             Vector3 offset = pivot.position - b2.center;
             clonedModel.transform.position += offset;
-            bottomY = (b2.min.y + offset.y) - pivot.position.y - 0.08f;
+            bottomY = (b2.min.y + offset.y) - pivot.position.y - 0.036f;
         }
-        if (turntableRing != null)
-            turntableRing.localPosition = new Vector3(0f, Mathf.Clamp(bottomY, -1.25f, -0.35f), 0f);
+        if (studioFloorRoot != null)
+            studioFloorRoot.localPosition = new Vector3(0f, Mathf.Clamp(bottomY, -1.25f, -0.25f), 0f);
+
+        if (studioProbe != null)
+            studioProbe.RenderProbe();
 
         EnsureRenderTexture(Screen.width, Screen.height);
         ResetCamera(true);
@@ -236,9 +387,9 @@ public class ExhibitViewer3D : MonoBehaviour
 
     void ResetCamera(bool instant = false)
     {
-        targetYaw = -28f;
+        targetYaw = -26f;
         targetPitch = 14f;
-        targetDistance = 3.25f;
+        targetDistance = 3.20f;
         if (instant)
         {
             yaw = targetYaw;
@@ -304,12 +455,13 @@ public class ExhibitViewer3D : MonoBehaviour
         }
         if (Input.GetKeyDown(KeyCode.R))
             ResetCamera(false);
+        if (Input.GetKeyDown(KeyCode.Space))
+            autoRotate = !autoRotate;
 
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         if (autoRotate && !dragging)
             targetYaw += 16f * dt;
 
-        // Плавная инерция вращения и зума
         float k = 1f - Mathf.Exp(-11f * dt);
         yaw = Mathf.Lerp(yaw, targetYaw, k);
         pitch = Mathf.Lerp(pitch, targetPitch, k);
@@ -317,20 +469,33 @@ public class ExhibitViewer3D : MonoBehaviour
 
         if (studioCam != null && pivot != null && rt != null)
         {
-            // Лёгкий сдвиг центра влево, если открыта боковая карточка описания — предмет идеально сбалансирован в кадре!
-            float horizShift = (showInfoDrawer && HasInfoContent()) ? 0.34f : 0f;
+            // Плавный солнечный свет и чистая центровка экспоната
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
-            Vector3 lookTarget = pivot.position + (rot * Vector3.right) * horizShift;
+            Vector3 lookTarget = pivot.position;
             studioCam.transform.position = lookTarget + rot * (Vector3.back * distance);
             studioCam.transform.LookAt(lookTarget);
+
+            // Временно подставляем светлый тёплый студийный ambient только на время рендера studioCam
+            AmbientMode prevMode = RenderSettings.ambientMode;
+            Color prevSky = RenderSettings.ambientSkyColor;
+            Color prevEq = RenderSettings.ambientEquatorColor;
+            Color prevGnd = RenderSettings.ambientGroundColor;
+
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.86f, 0.88f, 0.92f);
+            RenderSettings.ambientEquatorColor = new Color(0.76f, 0.72f, 0.65f);
+            RenderSettings.ambientGroundColor = new Color(0.62f, 0.58f, 0.52f);
 
             studioCam.targetTexture = rt;
             studioCam.Render();
             studioCam.targetTexture = null;
+
+            RenderSettings.ambientMode = prevMode;
+            RenderSettings.ambientSkyColor = prevSky;
+            RenderSettings.ambientEquatorColor = prevEq;
+            RenderSettings.ambientGroundColor = prevGnd;
         }
     }
-
-    bool HasInfoContent() => !string.IsNullOrWhiteSpace(exhibitDesc) || !string.IsNullOrWhiteSpace(exhibitAuthor);
 
     void EnsureStyles()
     {
@@ -343,11 +508,10 @@ public class ExhibitViewer3D : MonoBehaviour
             fontSize = 26,
             wordWrap = true
         };
-        bigTitleStyle.normal.textColor = MuseumUITheme.IvoryText;
+        bigTitleStyle.normal.textColor = MuseumUITheme.InkGraphite;
 
         tagStyle = new GUIStyle(MuseumUITheme.HeaderBrass) { fontSize = 12 };
         authorStyle = new GUIStyle(MuseumUITheme.TopBarLabel) { fontSize = 14 };
-        dockHintStyle = new GUIStyle(MuseumUITheme.TopBarLabel) { fontSize = 12, alignment = TextAnchor.MiddleLeft };
     }
 
     void OnGUI()
@@ -360,24 +524,16 @@ public class ExhibitViewer3D : MonoBehaviour
         float h = Screen.height;
         EnsureRenderTexture((int)w, (int)h);
 
-        // 1. Полноэкранный живой 3D-рендер edge-to-edge (на 100% экрана!)
+        // 1. Полноэкранный 3D-рендер солнечной галерейной студии
         Rect full = new Rect(0f, 0f, w, h);
         if (rt != null)
             GUI.DrawTexture(full, rt, ScaleMode.StretchToFill, false);
 
-        // 2. События вращения/зума по всему экрану (кроме правой карточки описания)
-        bool hasInfo = HasInfoContent();
-        float drawerW = Mathf.Clamp(w * 0.26f, 300f, 400f);
-        infoDrawerRect = (hasInfo && showInfoDrawer)
-            ? new Rect(w - drawerW - 24f, 84f, drawerW, h - 168f)
-            : Rect.zero;
-
+        // 2. События вращения/зума по всему экрану (кроме зоны правого нижнего меню управления)
         Event e = Event.current;
-        bool overDrawer = hasInfo && showInfoDrawer && infoDrawerRect.Contains(e.mousePosition);
-        bool overBottomDock = e.mousePosition.y > h - 78f;
-        bool overTopRight = e.mousePosition.y < 76f && e.mousePosition.x > w - 240f;
+        bool overControls = e.mousePosition.x > w - 340f && e.mousePosition.y > h - 220f;
 
-        if (e.type == EventType.MouseDown && e.button == 0 && !overDrawer && !overBottomDock && !overTopRight)
+        if (e.type == EventType.MouseDown && e.button == 0 && !overControls)
         {
             dragging = true;
             autoRotate = false;
@@ -393,74 +549,35 @@ public class ExhibitViewer3D : MonoBehaviour
             Vector2 delta = e.mousePosition - lastMouse;
             lastMouse = e.mousePosition;
             targetYaw += delta.x * 0.52f;
-            targetPitch = Mathf.Clamp(targetPitch + delta.y * 0.42f, -72f, 72f);
+            targetPitch = Mathf.Clamp(targetPitch + delta.y * 0.42f, -68f, 70f);
             e.Use();
         }
-        else if (e.type == EventType.ScrollWheel && !overDrawer)
+        else if (e.type == EventType.ScrollWheel)
         {
             targetDistance = Mathf.Clamp(targetDistance + e.delta.y * 0.16f, 1.35f, 5.6f);
             e.Use();
         }
 
-        // 3. Лёгкий плавающий заголовок сверху слева (без тяжёлых коробок!)
-        float topY = MuseumAppUI.IsTopBarVisible ? (MuseumAppUI.TopBarHeight + 18f) : 24f;
-        MuseumUITheme.DrawCassetteRibbon(new Rect(28f, topY, 64f, 3f), 0.95f);
-        GUI.Label(new Rect(28f, topY + 8f, 340f, 18f), "3D-ОСМОТР ЭКСПОНАТА  //  STUDIO VIEW", tagStyle);
-        GUI.Label(new Rect(28f, topY + 28f, Mathf.Min(640f, w - 300f), 36f), exhibitTitle, bigTitleStyle);
+        // 3. Минималистичный заголовок сверху слева (без лишних коробок и перекрытий!)
+        float topY = MuseumAppUI.IsTopBarVisible ? (MuseumAppUI.TopBarHeight + 20f) : 26f;
+        MuseumUITheme.DrawCassetteRibbon(new Rect(28f, topY, 68f, 3f), 0.95f);
+        GUI.Label(new Rect(28f, topY + 8f, 340f, 18f), "3D-ОСМОТР ЭКСПОНАТА  //  STUDIO LIGHT", tagStyle);
+        GUI.Label(new Rect(28f, topY + 28f, Mathf.Min(680f, w - 80f), 36f), exhibitTitle, bigTitleStyle);
         if (!string.IsNullOrWhiteSpace(exhibitAuthor))
             GUI.Label(new Rect(28f, topY + 64f, 420f, 22f), "АВТОР: " + exhibitAuthor, authorStyle);
 
-        // 4. Кнопка «Закрыть» сверху справа
-        if (GUI.Button(new Rect(w - 178f, topY, 150f, 36f), "✕ ЗАКРЫТЬ (C)", MuseumUITheme.ButtonDanger))
-        {
-            CloseInternal(true);
-            return;
-        }
+        // 4. Правый нижний стек управления (клик + горячие клавиши, стиль Cassette Futurism!)
+        float zoomMul = 3.20f / Mathf.Max(distance, 0.1f);
+        hudHints.Clear();
+        hudHints.Add(new MuseumUITheme.ControlHint("ЛКМ", "Вращать 360°", MuseumUITheme.InkGraphite));
+        hudHints.Add(new MuseumUITheme.ControlHint("КОЛЕСО", $"Масштаб ({zoomMul:0.0}x)", MuseumUITheme.TapeBlue));
+        hudHints.Add(new MuseumUITheme.ControlHint("SPACE", autoRotate ? "Автовращение: ВКЛ" : "Автовращение: ВЫКЛ", MuseumUITheme.TapeGreen));
+        hudHints.Add(new MuseumUITheme.ControlHint("R", "Сбросить ракурс", MuseumUITheme.TapeOrange));
+        hudHints.Add(new MuseumUITheme.ControlHint("C", "Закрыть осмотр", MuseumUITheme.TapeRed));
 
-        // 5. Полупрозрачная боковая карточка описания справа (складывается в 1 клик!)
-        if (hasInfo && showInfoDrawer)
-        {
-            MuseumUITheme.DrawWoodPanel(infoDrawerRect, 0.78f, true);
-            GUILayout.BeginArea(new Rect(infoDrawerRect.x + 18f, infoDrawerRect.y + 16f, infoDrawerRect.width - 36f, infoDrawerRect.height - 32f));
-            GUILayout.Label("ИНФОРМАЦИЯ ОБ ЭКСПОНАТЕ", MuseumUITheme.HeaderBrass);
-            if (!string.IsNullOrWhiteSpace(exhibitAuthor))
-            {
-                GUILayout.Space(4f);
-                GUILayout.Label("Автор: " + exhibitAuthor, MuseumUITheme.SmallCream);
-            }
-            GUILayout.Space(8f);
-            descScroll = GUILayout.BeginScrollView(descScroll, GUILayout.ExpandHeight(true));
-            GUILayout.Label(string.IsNullOrWhiteSpace(exhibitDesc) ? "Описание отсутствует." : exhibitDesc, MuseumUITheme.BodyCream);
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
-        }
-
-        // 6. Компактная плавающая нижняя панель управления по центру
-        float dockW = hasInfo ? 690f : 560f;
-        dockW = Mathf.Min(dockW, w - 32f);
-        Rect dock = new Rect((w - dockW) * 0.5f, h - 62f, dockW, 44f);
-        MuseumUITheme.DrawWoodPanel(dock, 0.82f, false);
-
-        float x = dock.x + 14f;
-        float by = dock.y + 7f;
-        float zoomMul = 3.25f / Mathf.Max(distance, 0.1f);
-        GUI.Label(new Rect(x, dock.y + 4f, 260f, 36f), $"ЛКМ — вращать  ·  Колесо — зум ({zoomMul:0.0}x)", dockHintStyle);
-
-        float rx = dock.xMax - 12f;
-        if (hasInfo)
-        {
-            rx -= 126f;
-            if (GUI.Button(new Rect(rx, by, 126f, 30f), showInfoDrawer ? "СКРЫТЬ ТЕКСТ" : "ПОКАЗАТЬ ТЕКСТ", showInfoDrawer ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall))
-                showInfoDrawer = !showInfoDrawer;
-            rx -= 8f;
-        }
-        rx -= 104f;
-        if (GUI.Button(new Rect(rx, by, 104f, 30f), "СБРОС (R)", MuseumUITheme.ButtonSmall))
-            ResetCamera(false);
-        rx -= 8f;
-
-        rx -= 136f;
-        if (GUI.Button(new Rect(rx, by, 136f, 30f), autoRotate ? "■ ВРАЩ.: ВКЛ" : "▸ АВТОВРАЩ.", autoRotate ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall))
-            autoRotate = !autoRotate;
+        int clicked = MuseumUITheme.DrawBottomRightControls(w, h, "УПРАВЛЕНИЕ // 3D", hudHints, true, true);
+        if (clicked == 2) autoRotate = !autoRotate;
+        else if (clicked == 3) ResetCamera(false);
+        else if (clicked == 4) CloseInternal(true);
     }
 }

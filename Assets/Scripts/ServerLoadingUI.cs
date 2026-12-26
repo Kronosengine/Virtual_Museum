@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 
-// Глобальный контроллер экранов загрузки и индикатора сети в стиле Cassette Futurism:
-// 1) С нулевого кадра закрывает «голое небо» экраном кассетной деки (точечная бумага, 4-цветная полоса, LED-сегменты прогресса).
+// Глобальный контроллер экранов загрузки и индикатора сети (Light Frosted Cassette-Futurism):
+// 1) С нулевого кадра закрывает «голое небо» светлым экраном Astro-Punk с тонкой 4-цветной полосой и прецизионным индикатором-волной.
 // 2) Показывает прогресс и название зала при переходах между комнатами.
-// 3) В правом нижнем углу при фоновых запросах к серверу вращается мини-бобина аудиокассеты (6-зубцовая ступица).
+// 3) В правом нижнем углу при фоновых запросах к серверу плавно работает чистый минималистичный орбитальный/волновой индикатор.
 public class ServerLoadingUI : MonoBehaviour
 {
     private class Scope : IDisposable
@@ -35,7 +35,7 @@ public class ServerLoadingUI : MonoBehaviour
     private static float coverProgress = 0.08f;
     private static float shownProgress = 0.08f;
 
-    private static Texture2D reelTex;
+    private static Texture2D arcSpinnerTex;
     private static GUIStyle titleStyle;
     private static GUIStyle statusStyle;
     private static GUIStyle tagStyle;
@@ -173,8 +173,8 @@ public class ServerLoadingUI : MonoBehaviour
     static void EnsureAssets()
     {
         MuseumUITheme.EnsureInitialized();
-        if (reelTex == null)
-            reelTex = BuildCassetteReelTexture(96);
+        if (arcSpinnerTex == null)
+            arcSpinnerTex = BuildMinimalArcRingTexture(96);
 
         if (titleStyle == null)
         {
@@ -185,16 +185,16 @@ public class ServerLoadingUI : MonoBehaviour
                 alignment = TextAnchor.MiddleLeft,
                 wordWrap = true
             };
-            titleStyle.normal.textColor = MuseumUITheme.InkBlack;
+            titleStyle.normal.textColor = MuseumUITheme.InkGraphite;
 
             statusStyle = new GUIStyle(GUI.skin.label)
             {
                 font = MuseumUITheme.MonoBoldFont,
-                fontSize = 14,
+                fontSize = 13,
                 alignment = TextAnchor.MiddleLeft,
                 wordWrap = true
             };
-            statusStyle.normal.textColor = MuseumUITheme.InkMuted;
+            statusStyle.normal.textColor = MuseumUITheme.SlateMuted;
 
             tagStyle = new GUIStyle(GUI.skin.label)
             {
@@ -202,7 +202,7 @@ public class ServerLoadingUI : MonoBehaviour
                 fontSize = 12,
                 alignment = TextAnchor.MiddleLeft
             };
-            tagStyle.normal.textColor = MuseumUITheme.TapeAmber;
+            tagStyle.normal.textColor = MuseumUITheme.TapeRed;
 
             miniStyle = new GUIStyle(GUI.skin.label)
             {
@@ -211,12 +211,12 @@ public class ServerLoadingUI : MonoBehaviour
                 alignment = TextAnchor.MiddleLeft,
                 clipping = TextClipping.Clip
             };
-            miniStyle.normal.textColor = MuseumUITheme.InkBlack;
+            miniStyle.normal.textColor = MuseumUITheme.InkGraphite;
         }
     }
 
-    // 6-зубцовая ступица бобины аудиокассеты (узнаваемая ретро-анимация загрузки!)
-    static Texture2D BuildCassetteReelTexture(int size)
+    // Чистое минималистичное прецизионное кольцо с плавным хвостом (в стиле Braun / Sony Hi-Fi)
+    static Texture2D BuildMinimalArcRingTexture(int size)
     {
         Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         tex.filterMode = FilterMode.Bilinear;
@@ -224,10 +224,8 @@ public class ServerLoadingUI : MonoBehaviour
 
         Color[] px = new Color[size * size];
         float half = size * 0.5f;
-        float rOuter = half * 0.90f;
-        float rRingIn = half * 0.68f;
-        float rHubOut = half * 0.44f;
-        float rHubIn = half * 0.25f;
+        float rOuter = half * 0.88f;
+        float rInner = half * 0.70f;
 
         for (int y = 0; y < size; y++)
         {
@@ -238,29 +236,23 @@ public class ServerLoadingUI : MonoBehaviour
                 float dist = Mathf.Sqrt(dx * dx + dy * dy);
                 float ang = Mathf.Atan2(dy, dx);
                 if (ang < 0f) ang += Mathf.PI * 2f;
+                float t = ang / (Mathf.PI * 2f);
 
                 Color col = Color.clear;
-
-                // Светлое серебристое кольцо катушки с сигнальным зелёным/оранжевым маркером
-                if (dist <= rOuter && dist >= rRingIn)
+                if (dist <= rOuter && dist >= rInner)
                 {
-                    bool isMarker = ang < 1.15f;
-                    col = isMarker ? MuseumUITheme.TapeGreen : MuseumUITheme.SonySilver;
+                    float edge = Mathf.Clamp01(Mathf.Min(rOuter - dist, dist - rInner) * 0.8f);
+                    if (t < 0.74f)
+                    {
+                        float tail = Mathf.Pow(t / 0.74f, 1.8f);
+                        Color headCol = Color.Lerp(MuseumUITheme.TapeBlue, MuseumUITheme.TapeGreen, tail);
+                        col = new Color(headCol.r, headCol.g, headCol.b, tail * edge);
+                    }
+                    else
+                    {
+                        col = new Color(MuseumUITheme.InkGraphite.r, MuseumUITheme.InkGraphite.g, MuseumUITheme.InkGraphite.b, 0.12f * edge);
+                    }
                 }
-                // 3 радиальные спицы
-                else if (dist < rRingIn && dist > rHubOut)
-                {
-                    float sector = (ang * 3f / (Mathf.PI * 2f)) % 1f;
-                    if (sector < 0.20f) col = MuseumUITheme.SonySilver;
-                }
-                // Внутренний зубчатый венец кассетной ступицы (6 зубцов)
-                else if (dist <= rHubOut && dist >= rHubIn)
-                {
-                    float tooth = (ang * 6f / (Mathf.PI * 2f)) % 1f;
-                    if (tooth < 0.52f || dist > rHubOut - 4f)
-                        col = MuseumUITheme.SonySilver;
-                }
-
                 px[y * size + x] = col;
             }
         }
@@ -269,14 +261,50 @@ public class ServerLoadingUI : MonoBehaviour
         return tex;
     }
 
-    void DrawCassetteReel(Rect r, float alpha, float speed = 220f)
+    // Прецизионный 5-канальный волновой индикатор загрузки (минимализм + кассетный футуризм, без катушек)
+    static void DrawSpectrumWave(Rect r, float alpha)
+    {
+        Texture2D white = Texture2D.whiteTexture;
+        const int bars = 5;
+        float gap = 5f;
+        float bw = (r.width - gap * (bars - 1)) / bars;
+        Color[] cols =
+        {
+            MuseumUITheme.TapeRed,
+            MuseumUITheme.TapeOrange,
+            MuseumUITheme.TapeGreen,
+            MuseumUITheme.TapeTeal,
+            MuseumUITheme.TapeBlue
+        };
+
+        float t = Time.unscaledTime * 5.2f;
+        for (int i = 0; i < bars; i++)
+        {
+            float wave = 0.24f + 0.76f * (0.5f + 0.5f * Mathf.Sin(t - i * 0.85f));
+            float bh = Mathf.Max(5f, r.height * wave);
+            float bx = r.x + i * (bw + gap);
+            float by = r.yMax - bh;
+
+            // Тонкий фон-трек канала
+            GUI.color = new Color(MuseumUITheme.InkGraphite.r, MuseumUITheme.InkGraphite.g, MuseumUITheme.InkGraphite.b, 0.10f * alpha);
+            GUI.DrawTexture(new Rect(bx, r.y, bw, r.height), white);
+
+            // Активный столбик сигнала
+            Color c = cols[i];
+            GUI.color = new Color(c.r, c.g, c.b, 0.92f * alpha);
+            GUI.DrawTexture(new Rect(bx, by, bw, bh), white);
+        }
+        GUI.color = Color.white;
+    }
+
+    void DrawArcSpinner(Rect r, float alpha)
     {
         Matrix4x4 prevMat = GUI.matrix;
         Color prevCol = GUI.color;
-        float angle = (Time.unscaledTime * speed) % 360f;
+        float angle = (Time.unscaledTime * 290f) % 360f;
         GUIUtility.RotateAroundPivot(angle, r.center);
         GUI.color = new Color(1f, 1f, 1f, alpha);
-        GUI.DrawTexture(r, reelTex, ScaleMode.ScaleToFit);
+        GUI.DrawTexture(r, arcSpinnerTex, ScaleMode.ScaleToFit);
         GUI.matrix = prevMat;
         GUI.color = prevCol;
     }
@@ -289,42 +317,41 @@ public class ServerLoadingUI : MonoBehaviour
         float w = Screen.width;
         float h = Screen.height;
 
-        // 1. Полноэкранный Fade + кассетный экран загрузки зала
+        // 1. Полноэкранный светлый Fade + чистый экран загрузки зала
         if (fullCoverVisible && coverAlpha > 0.004f)
         {
             Color prev = GUI.color;
             MuseumUITheme.DrawEditorialBackdrop(new Rect(0f, 0f, w, h), coverAlpha);
 
-            float cardW = Mathf.Clamp(w * 0.46f, 430f, 620f);
-            float cardH = 228f;
+            float cardW = Mathf.Clamp(w * 0.46f, 440f, 620f);
+            float cardH = 220f;
             Rect card = new Rect((w - cardW) * 0.5f, (h - cardH) * 0.5f, cardW, cardH);
 
-            // Карточка кассеты по центру
             MuseumUITheme.DrawWoodPanel(card, coverAlpha, false);
 
-            // Верхняя тёмная плашка кассетной деки + вент-прорези + 4-цветная лента
-            Rect hdr = new Rect(card.x + 2f, card.y + 2f, card.width - 4f, 38f);
-            GUI.color = new Color(MuseumUITheme.CasingDark.r, MuseumUITheme.CasingDark.g, MuseumUITheme.CasingDark.b, coverAlpha);
+            // Светлая платиновая шапка + 4-цветная сигнальная линия
+            Rect hdr = new Rect(card.x + 1f, card.y + 1f, card.width - 2f, 36f);
+            GUI.color = new Color(MuseumUITheme.FrostedHeader.r, MuseumUITheme.FrostedHeader.g, MuseumUITheme.FrostedHeader.b, coverAlpha);
             GUI.DrawTexture(hdr, Texture2D.whiteTexture);
             GUI.color = new Color(1f, 1f, 1f, coverAlpha);
-            GUI.Label(new Rect(hdr.x + 16f, hdr.y, hdr.width - 100f, hdr.height), "DECK T-90  //  MUSEUM TAPE SYSTEM", tagStyle);
-            MuseumUITheme.DrawHardwareVents(new Rect(hdr.xMax - 68f, hdr.y + 9f, 52f, 20f), 6, true);
-            MuseumUITheme.DrawCassetteRibbon(new Rect(hdr.x, hdr.yMax, hdr.width, 3.5f), coverAlpha);
+            GUI.Label(new Rect(hdr.x + 18f, hdr.y, hdr.width - 100f, hdr.height), "MUSEUM OS  //  СИСТЕМА ЗАГРУЗКИ", tagStyle);
+            MuseumUITheme.DrawHardwareVents(new Rect(hdr.xMax - 64f, hdr.y + 9f, 48f, 18f), 6, false);
+            MuseumUITheme.DrawCassetteRibbon(new Rect(hdr.x, hdr.yMax, hdr.width, 3f), coverAlpha);
 
-            // Заголовок и две вращающиеся бобины кассеты справа
+            // Заголовок и чистый 5-канальный волновой индикатор справа
             GUI.color = new Color(1f, 1f, 1f, coverAlpha);
-            GUI.Label(new Rect(card.x + 22f, hdr.yMax + 18f, card.width - 126f, 38f), (coverTitle ?? "").ToUpperInvariant(), titleStyle);
-            GUI.Label(new Rect(card.x + 22f, hdr.yMax + 58f, card.width - 126f, 26f), coverStatus, statusStyle);
+            GUI.Label(new Rect(card.x + 22f, hdr.yMax + 18f, card.width - 130f, 36f), (coverTitle ?? "").ToUpperInvariant(), titleStyle);
+            GUI.Label(new Rect(card.x + 22f, hdr.yMax + 56f, card.width - 130f, 24f), coverStatus, statusStyle);
 
-            DrawCassetteReel(new Rect(card.xMax - 104f, hdr.yMax + 24f, 38f, 38f), coverAlpha, 210f);
-            DrawCassetteReel(new Rect(card.xMax - 58f, hdr.yMax + 24f, 38f, 38f), coverAlpha, 210f);
+            DrawSpectrumWave(new Rect(card.xMax - 88f, hdr.yMax + 24f, 64f, 44f), coverAlpha);
 
-            // Сегментированная LED-шкала прогресса (18 блоков: красный → оранжевый → янтарный → бирюзовый)
-            Rect barBg = new Rect(card.x + 22f, card.y + 154f, card.width - 44f, 24f);
-            GUI.color = new Color(MuseumUITheme.CasingDark.r, MuseumUITheme.CasingDark.g, MuseumUITheme.CasingDark.b, coverAlpha);
+            // Сегментированная шкала прогресса на светлом треке
+            Rect barBg = new Rect(card.x + 22f, card.y + 148f, card.width - 44f, 22f);
+            GUI.color = new Color(MuseumUITheme.InkGraphite.r, MuseumUITheme.InkGraphite.g, MuseumUITheme.InkGraphite.b, 0.08f * coverAlpha);
             GUI.DrawTexture(barBg, Texture2D.whiteTexture);
+            MuseumUITheme.DrawOutline(barBg, 1f, new Color(MuseumUITheme.InkGraphite.r, MuseumUITheme.InkGraphite.g, MuseumUITheme.InkGraphite.b, 0.25f * coverAlpha));
 
-            const int segs = 18;
+            const int segs = 20;
             float pad = 4f;
             float gap = 3f;
             float segW = (barBg.width - pad * 2f - gap * (segs - 1)) / segs;
@@ -335,13 +362,13 @@ public class ServerLoadingUI : MonoBehaviour
                 if (i < lit)
                 {
                     Color sc = i < 5 ? MuseumUITheme.TapeRed
-                             : (i < 10 ? MuseumUITheme.TapeAmber
-                             : (i < 14 ? MuseumUITheme.TapeGreen : MuseumUITheme.TapeBlue));
+                             : (i < 10 ? MuseumUITheme.TapeOrange
+                             : (i < 15 ? MuseumUITheme.TapeGreen : MuseumUITheme.TapeBlue));
                     GUI.color = new Color(sc.r, sc.g, sc.b, coverAlpha);
                 }
                 else
                 {
-                    GUI.color = new Color(0.22f, 0.24f, 0.27f, coverAlpha);
+                    GUI.color = new Color(MuseumUITheme.InkGraphite.r, MuseumUITheme.InkGraphite.g, MuseumUITheme.InkGraphite.b, 0.12f * coverAlpha);
                 }
                 GUI.DrawTexture(sr, Texture2D.whiteTexture);
             }
@@ -354,19 +381,20 @@ public class ServerLoadingUI : MonoBehaviour
             return;
         }
 
-        // 2. Компактная вращающаяся бобина кассеты в правом нижнем углу при фоновых запросах
+        // 2. Компактный светлый индикатор в правом нижнем углу при фоновой загрузке с сервера
         if (TryGetTopTask(out string taskLabel, out int count))
         {
             string display = count > 1 ? $"{taskLabel} ({count})" : taskLabel;
             float textW = miniStyle.CalcSize(new GUIContent(display)).x;
-            float pillW = Mathf.Clamp(textW + 70f, 192f, 400f);
-            float pillH = 42f;
+            float pillW = Mathf.Clamp(textW + 64f, 192f, 400f);
+            float pillH = 40f;
+            // Если показаны подсказки управления справа снизу, сдвигаемся чуть выше них, чтобы не пересекаться
             Rect pill = new Rect(w - pillW - 18f, h - pillH - 18f, pillW, pillH);
 
-            MuseumUITheme.DrawWoodPanel(pill, 0.97f, false);
-            MuseumUITheme.DrawCassetteRibbon(new Rect(pill.x + 1.5f, pill.y + 1.5f, 4f, pill.height - 3f), 1f);
-            DrawCassetteReel(new Rect(pill.x + 15f, pill.y + 8f, 26f, 26f), 1f, 260f);
-            GUI.Label(new Rect(pill.x + 48f, pill.y + 4f, pill.width - 56f, pill.height - 8f), display, miniStyle);
+            MuseumUITheme.DrawWoodPanel(pill, 0.94f, false);
+            MuseumUITheme.DrawCassetteRibbon(new Rect(pill.x + 1f, pill.y + 1f, 3.5f, pill.height - 2f), 1f);
+            DrawArcSpinner(new Rect(pill.x + 14f, pill.y + 8f, 24f, 24f), 1f);
+            GUI.Label(new Rect(pill.x + 46f, pill.y + 4f, pill.width - 54f, pill.height - 8f), display, miniStyle);
         }
     }
 }
