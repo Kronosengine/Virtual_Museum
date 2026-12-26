@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 const MEDIA_ROOT = nodePath.resolve('media');
 const IMAGES_DIR = nodePath.join(MEDIA_ROOT, 'images');
 const VIDEOS_DIR = nodePath.join(MEDIA_ROOT, 'videos');
+const MODELS_ROOT = nodePath.resolve('models');
 const ROOMS_DIR = nodePath.resolve('models', 'Rooms');
 const FILES_DIR = nodePath.resolve('files');
 const TMP_DIR = nodePath.resolve('tmp_uploads');
@@ -253,6 +254,33 @@ export async function MediaRoutes(fastify: FastifyInstance) {
         } catch (err: any) {
             if (err?.code === 'ENOENT') return reply.code(404).send({ ok: false, res: 'Файл не найден' });
             return reply.code(500).send({ ok: false, res: 'Ошибка удаления файла' });
+        }
+    });
+
+    // Удаление 3D-модели (.glb) на сервере (предмет или модель комнаты)
+    fastify.post<{ Body: { path?: string } }>('/deleteModel', async (request, reply) => {
+        const rel = request.body?.path;
+        if (typeof rel !== 'string' || !rel) {
+            return reply.code(400).send({ ok: false, res: 'Не указан путь к модели' });
+        }
+        const clean = rel.replace(/\\/g, '/').replace(/^\/?models\//i, '');
+        if (!clean.toLowerCase().endsWith('.glb')) {
+            return reply.code(400).send({ ok: false, res: 'Можно удалять только .glb файлы' });
+        }
+        const lowerClean = clean.toLowerCase();
+        if (lowerClean === 'rooms/hall.glb') {
+            return reply.code(400).send({ ok: false, res: 'Базовую модель hall.glb удалять нельзя' });
+        }
+        const full = nodePath.resolve(MODELS_ROOT, clean);
+        if (!full.startsWith(MODELS_ROOT + nodePath.sep)) {
+            return reply.code(400).send({ ok: false, res: 'Некорректный путь модели' });
+        }
+        try {
+            await fs.unlink(full);
+            return reply.code(200).send({ ok: true });
+        } catch (err: any) {
+            if (err?.code === 'ENOENT') return reply.code(404).send({ ok: false, res: 'Модель не найдена' });
+            return reply.code(500).send({ ok: false, res: 'Ошибка удаления модели' });
         }
     });
 
