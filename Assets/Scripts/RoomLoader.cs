@@ -401,14 +401,21 @@ public class RoomLoader : MonoBehaviour
     // Пол и четыре стены по размерам из JSON (запасной вариант)
     void BuildShell(RoomData d, Transform root)
     {
-        float w = d.size[0], l = d.size[1], h = d.wallHeight, t = 0.3f;
+        GameObject shell = new GameObject("RoomShell");
+        shell.transform.SetParent(root, false);
+        roomModelRoot = shell.transform;
+
+        float w = d.size != null && d.size.Length > 0 && d.size[0] > 1f ? d.size[0] : 20f;
+        float l = d.size != null && d.size.Length > 1 && d.size[1] > 1f ? d.size[1] : 20f;
+        float h = d.wallHeight > 1f ? d.wallHeight : 4.5f;
+        float t = 0.3f;
         Color floorC = ParseColor(d.floorColor), wallC = ParseColor(d.wallColor);
 
-        MakeBox(root, "Floor", new Vector3(0, -t / 2f, 0), new Vector3(w, t, l), floorC);
-        MakeBox(root, "Wall_N", new Vector3(0, h / 2f, l / 2f), new Vector3(w, h, t), wallC);
-        MakeBox(root, "Wall_S", new Vector3(0, h / 2f, -l / 2f), new Vector3(w, h, t), wallC);
-        MakeBox(root, "Wall_E", new Vector3(w / 2f, h / 2f, 0), new Vector3(t, h, l), wallC);
-        MakeBox(root, "Wall_W", new Vector3(-w / 2f, h / 2f, 0), new Vector3(t, h, l), wallC);
+        MakeBox(shell.transform, "Floor", new Vector3(0, -t / 2f, 0), new Vector3(w, t, l), floorC);
+        MakeBox(shell.transform, "Wall_N", new Vector3(0, h / 2f, l / 2f), new Vector3(w, h, t), wallC);
+        MakeBox(shell.transform, "Wall_S", new Vector3(0, h / 2f, -l / 2f), new Vector3(w, h, t), wallC);
+        MakeBox(shell.transform, "Wall_E", new Vector3(w / 2f, h / 2f, 0), new Vector3(t, h, l), wallC);
+        MakeBox(shell.transform, "Wall_W", new Vector3(-w / 2f, h / 2f, 0), new Vector3(t, h, l), wallC);
     }
 
     void MakeBox(Transform root, string name, Vector3 pos, Vector3 scale, Color color)

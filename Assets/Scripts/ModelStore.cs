@@ -59,6 +59,7 @@ public static class ModelStore
 
     public static Task<bool> ReloadManifest()
     {
+        ClearCache();
         return LoadManifest();
     }
 
