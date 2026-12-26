@@ -1278,20 +1278,10 @@ public partial class RoomEditor
             GUI.contentColor = prevEx;
         }
 
-        // Переключатель коллайдеров Mesh / Box и индивидуальные настройки света комнаты
+        // Индивидуальные настройки света комнаты (коллайдеры Mesh/Box определяются движком автоматически)
         if (loader.Data != null)
         {
             GUILayout.Space(6f);
-            bool isMesh = !string.Equals(loader.Data.colliders, "box", StringComparison.OrdinalIgnoreCase);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Коллайдеры:", smallStyle, GUILayout.Width(94f));
-            if (GUILayout.Button("Mesh (точные, для замков)", isMesh ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(28f)))
-                if (!isMesh) Defer(() => { loader.Data.colliders = "mesh"; Save(); CloseMenu(); Reload(); });
-            if (GUILayout.Button("Box (лёгкие)", !isMesh ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Width(104f), GUILayout.Height(28f)))
-                if (isMesh) Defer(() => { loader.Data.colliders = "box"; Save(); CloseMenu(); Reload(); });
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(4f);
             if (loader.Data.lightBrightness <= 0.05f) loader.Data.lightBrightness = 1f;
             GUILayout.BeginHorizontal();
             GUILayout.Label($"Яркость: {loader.Data.lightBrightness:0.00}", smallStyle, GUILayout.Width(104f));

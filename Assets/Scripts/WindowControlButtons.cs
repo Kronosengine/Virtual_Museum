@@ -53,6 +53,12 @@ public class WindowControlButtons : MonoBehaviour
         BindButton("Button_exit", OnExitClick);
     }
 
+    void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.F11))
+            ToggleFullscreen();
+    }
+
     void BindButton(string childName, UnityEngine.Events.UnityAction action)
     {
         Transform t = transform.Find(childName);

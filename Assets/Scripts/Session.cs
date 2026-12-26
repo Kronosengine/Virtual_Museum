@@ -200,7 +200,20 @@ public static class Session
             case "EDIT_ROOM_HALL": return "Редактирование: Главный холл";
         }
         if (upper.StartsWith("EDIT_ROOM_"))
-            return "Редактирование: " + rawKey.Trim().Substring(10);
+        {
+            string suffix = rawKey.Trim().Substring(10);
+            foreach (RoomInfo r in ContentStore.ListRooms())
+            {
+                if (r == null) continue;
+                if (string.Equals(r.id, suffix, StringComparison.OrdinalIgnoreCase)
+                    || MatchesRoomAlias(suffix, r.id, r.title))
+                {
+                    if (!string.IsNullOrWhiteSpace(r.title))
+                        return "Редактирование: " + r.title;
+                }
+            }
+            return "Редактирование: " + suffix;
+        }
         return rawKey.Trim();
     }
 
@@ -317,10 +330,10 @@ public static class Session
         if (s.EndsWith(".json")) s = s.Substring(0, s.Length - 5);
         if (s.StartsWith("edit_room_")) s = s.Substring(10);
         else if (s.StartsWith("edit_")) s = s.Substring(5);
-        else if (s.StartsWith("room_")) s = s.Substring(5);
         else if (s.StartsWith("key_")) s = s.Substring(4);
         else if (s.StartsWith("access_")) s = s.Substring(7);
         else if (s.StartsWith("комната ")) s = s.Substring(8);
+        if (s.StartsWith("room_")) s = s.Substring(5);
 
         StringBuilder sb = new StringBuilder(s.Length);
         foreach (char ch in s)

@@ -337,24 +337,29 @@ public class RoomLoader : MonoBehaviour
         if (d.lights != null && d.lights.Length > 0)
             AdjustModelLights(go, d);
 
-        // Для комнаты нужны коллайдеры, иначе игрок провалится сквозь пол и пройдёт сквозь стены.
-        // Обычно это точный MeshCollider по форме меша. Если меш закрыт для чтения (isReadable = false),
-        // MeshCollider из него не построить, и тогда ставим коробку по границам меша.
-        // Режим "box" (поле colliders в JSON): коробка по границам каждого меша, мелкие детали пропускаются.
-        // Он лёгкий и надёжный для тяжёлых моделей (сотни тысяч треугольников), где MeshCollider может не собраться.
-        bool useBoxes = string.Equals(d.colliders, "box", System.StringComparison.OrdinalIgnoreCase);
+        // Автоматический выбор коллайдеров для каждого меша комнаты:
+        // если меш доступен для чтения и укладывается в безопасный бюджет (<= 400k треугольников),
+        // строится точный MeshCollider (подходит и для обычных комнат, и для замков с лестницами/арками);
+        // для нечитаемых или сверхтяжёлых мешей автоматически подставляется BoxCollider.
+        const uint MaxAutoMeshColliderTris = 400000;
+        bool forceBoxes = string.Equals(d.colliders, "box", System.StringComparison.OrdinalIgnoreCase);
         int meshColliders = 0, boxColliders = 0, skipped = 0;
         foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>())
         {
             Mesh mesh = mf.sharedMesh;
             if (mesh == null || mf.GetComponent<Collider>() != null) continue;
 
-            if (useBoxes || !mesh.isReadable)
+            uint tris = 0;
+            for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                tris += mesh.GetIndexCount(sm) / 3u;
+
+            bool useBoxHere = forceBoxes || !mesh.isReadable || tris == 0 || tris > MaxAutoMeshColliderTris;
+            if (useBoxHere)
             {
                 Vector3 size = mesh.bounds.size;
                 Vector3 ls = mf.transform.lossyScale;
                 float maxDim = Mathf.Max(Mathf.Abs(size.x * ls.x), Mathf.Abs(size.y * ls.y), Mathf.Abs(size.z * ls.z));
-                if (useBoxes && maxDim < MinBoxColliderSize) { skipped++; continue; }
+                if (forceBoxes && maxDim < MinBoxColliderSize) { skipped++; continue; }
 
                 BoxCollider box = mf.gameObject.AddComponent<BoxCollider>();
                 box.center = mesh.bounds.center;
