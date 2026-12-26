@@ -1,7 +1,7 @@
 import { getAllKeys, selectPermissions } from "../../db/personal_account.queries.ts";
 import { multi_window } from "../../returns/return_types.ts";
 import { fastify } from "../../index.ts";
-import { syncAllRoomKeysFromDisk } from "./room_keys.ts";
+import { syncAllRoomKeysFromDisk, isDeprecatedRoomAdminKey } from "./room_keys.ts";
 type GetPermissionsType = {ok: false, res: string}
                         | {ok: true, res: Array<string>}
 type GetPermissionData = {token: string}
@@ -33,7 +33,8 @@ export class MultiAccScreen {
             if (result.length === 0 ) {
                 return {ok: false, res: multi_window.userErr};
             }
-            return {ok: true, res: result[0].permissions};
+            const cleaned = (result[0].permissions || []).filter((k: string) => !isDeprecatedRoomAdminKey(k));
+            return {ok: true, res: cleaned};
         }
         catch (err) {
             console.error(`[selectPermissions error]: `, err);

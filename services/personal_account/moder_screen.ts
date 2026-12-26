@@ -1,6 +1,7 @@
 import { sendMessageFromUser, sendToUpdateStatus } from "../../db/personal_account.queries.ts";
 import { moder_window } from "../../returns/return_types.ts";
 import {fastify} from "../../index.ts";
+import { isDeprecatedRoomAdminKey } from "./room_keys.ts";
 type SendPermissionData = {
     token: string,
     permissions: Array<string>
@@ -19,10 +20,11 @@ export class ModerScreen {
         : Promise<SendPermissionsType>
     {
         try {
+            const safePerms = (permissions || []).filter((k) => !isDeprecatedRoomAdminKey(k));
             const result = await sendMessageFromUser.run({
                 token: token,
-                message: ModerScreen.CreateMessage({permissions}),
-                permissions: permissions
+                message: ModerScreen.CreateMessage({permissions: safePerms}),
+                permissions: safePerms
             }, fastify.pg.pool);
             if (result.length === 0) {
                 return {ok: false, res: moder_window.sendError};

@@ -13,6 +13,7 @@ import {
 import {fastify} from "../../index.ts";
 import { admin_window } from "../../returns/return_types.ts";
 import { Email } from "../send_email.ts";
+import { isDeprecatedRoomAdminKey } from "./room_keys.ts";
 type GetMailData = {ok: false, res: string} | {ok: true, res: object};
 type StatusType = 'not_confirmed' | 'confirmed';
 type UpdateStatusType = {
@@ -84,8 +85,14 @@ export class AdminRoom {
     }
     public static async GetModers() : Promise<GetMailData> {
         try {
-            const result = await getModerators.run(undefined, fastify.pg.pool)
-            return {ok: true, res: result}
+            const result = await getModerators.run(undefined, fastify.pg.pool);
+            const cleaned = result.map((m: any) => ({
+                ...m,
+                permissions: Array.isArray(m.permissions)
+                    ? m.permissions.filter((k: string) => !isDeprecatedRoomAdminKey(k))
+                    : m.permissions
+            }));
+            return {ok: true, res: cleaned};
         }
         catch (err) {
             console.error(`[getModerators error]: `, err);
@@ -158,7 +165,8 @@ export class AdminRoom {
         : Promise<ResultData> 
     {
         try {
-            const result = await addPermissions.run({id: id, permissions: permissions}, fastify.pg.pool);
+            const safePerms = (permissions || []).filter((k) => !isDeprecatedRoomAdminKey(k));
+            const result = await addPermissions.run({id: id, permissions: safePerms}, fastify.pg.pool);
             console.log(result)
             if (result.length === 0) {
                 return {ok: false, res: admin_window.answerErr}
@@ -180,7 +188,8 @@ export class AdminRoom {
         : Promise<ResultData>
     {
         try {
-            const result = await updatePermissions.run({email: email, permissions: permissions}, fastify.pg.pool);
+            const safePerms = (permissions || []).filter((k) => !isDeprecatedRoomAdminKey(k));
+            const result = await updatePermissions.run({email: email, permissions: safePerms}, fastify.pg.pool);
             console.log(result)
             if (result.length === 0) {
                 return {ok: false, res: admin_window.answerErr}

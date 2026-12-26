@@ -2,7 +2,7 @@
  * Идемпотентная инициализация базы данных PostgreSQL при запуске сервера (Docker или VPS):
  *   1. Ждёт готовности PostgreSQL (до 30 секунд).
  *   2. Если таблица `users` ещё не создана — применяет `schema.sql`.
- *   3. Добавляет все базовые ключи доступа музея (включая EDIT_ROOM_HALL, CREATE_ROOMS, DELETE_ROOMS).
+ *   3. Добавляет все базовые ключи доступа музея (включая EDIT_ROOM_HALL) и очищает устаревшие CREATE_ROOMS / DELETE_ROOMS.
  *   4. Если в базе нет ни одного администратора — создаёт стартового администратора
  *      из переменных окружения ADMIN_EMAIL / ADMIN_PASSWORD (по умолчанию admin@museum.local / 123456).
  */
@@ -19,8 +19,6 @@ if (!CONN_STR) {
 }
 
 const ALL_KEYS = [
-    'CREATE_ROOMS',
-    'DELETE_ROOMS',
     'EDIT_ROOM_HALL',
     'EDIT_ROOM_IVITSH',
     'EDIT_ROOM_IFMEN',
@@ -31,6 +29,8 @@ const ALL_KEYS = [
     'EDIT_ROOM_IPTD',
     'EDIT_ROOM_IPP',
 ];
+
+const DEPRECATED_KEYS = ['CREATE_ROOMS', 'DELETE_ROOMS'];
 
 async function connectWithRetry(retries = 20, delayMs = 1500) {
     for (let i = 1; i <= retries; i++) {
@@ -54,6 +54,14 @@ async function run() {
         if (!tbl.rows[0].t) {
             console.log('[bootstrap-db] Fresh database detected — applying schema.sql...');
             await client.query(fs.readFileSync('schema.sql', 'utf8'));
+        }
+
+        for (const dep of DEPRECATED_KEYS) {
+            await client.query('DELETE FROM keys WHERE key = $1', [dep]);
+            await client.query(
+                'UPDATE moderators SET permissions = array_remove(permissions, $1) WHERE $1 = ANY(permissions)',
+                [dep]
+            );
         }
 
         for (const k of ALL_KEYS) {

@@ -21,6 +21,14 @@ const CANONICAL_ROOM_KEYS: Record<string, string> = {
 
 const SYSTEM_JSONS = new Set(['lighting_presets', 'museum_config']);
 
+// Устаревшие ключи CREATE_ROOMS / DELETE_ROOMS — создание и удаление комнат доступно только администратору.
+const DEPRECATED_KEYS = ['CREATE_ROOMS', 'DELETE_ROOMS'];
+
+export function isDeprecatedRoomAdminKey(key: string): boolean {
+    const u = (key || '').trim().toUpperCase();
+    return u === 'CREATE_ROOMS' || u === 'DELETE_ROOMS';
+}
+
 export function roomKeyForJsonName(fileOrId: string): string | null {
     const clean = (fileOrId || '')
         .replace(/\\/g, '/')
@@ -67,6 +75,15 @@ export async function removeRoomKeyFromDb(fileOrId: string): Promise<void> {
 
 export async function syncAllRoomKeysFromDisk(): Promise<void> {
     try {
+        // Убираем устаревшие ключи CREATE_ROOMS / DELETE_ROOMS из БД и прав модераторов
+        for (const dep of DEPRECATED_KEYS) {
+            await fastify.pg.pool.query('DELETE FROM keys WHERE key = $1', [dep]);
+            await fastify.pg.pool.query(
+                'UPDATE moderators SET permissions = array_remove(permissions, $1) WHERE $1 = ANY(permissions)',
+                [dep]
+            );
+        }
+
         const items = await Models.ListJsons();
         await fastify.pg.pool.query(
             'INSERT INTO keys (key) VALUES ($1) ON CONFLICT (key) DO NOTHING',

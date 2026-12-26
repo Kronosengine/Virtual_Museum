@@ -2,9 +2,9 @@
  * Local all-in-one development launcher (Windows / Linux / Mac — no Docker required):
  *   1. Starts portable embedded PostgreSQL 16 on 127.0.0.1:5432 (.local-pgdata)
  *   2. Creates database `mydatabase` & applies schema.sql if first run
- *   3. Seeds all 11 museum keys (including EDIT_ROOM_HALL) and local test accounts:
- *        admin@museum.local  / 123456  (Администратор)
- *        moder1@museum.local / 123456  (Модератор — ИВИТШ, ИФМЕН, Создание комнат)
+ *   3. Seeds all 9 museum room keys (including EDIT_ROOM_HALL) and local test accounts:
+ *        admin@museum.local  / 123456  (Администратор — полный доступ, ключи, создание и удаление комнат)
+ *        moder1@museum.local / 123456  (Модератор — ИВИТШ, ИФМЕН)
  *        moder2@museum.local / 123456  (Модератор — ИГНИСТ, Главный холл)
  *   4. Starts Fastify server on http://127.0.0.1:3000
  */
@@ -24,8 +24,6 @@ const PG_PORT = 5432;
 const CONN_STR = `postgresql://${PG_USER}:${PG_PASS}@127.0.0.1:${PG_PORT}/${PG_DB}`;
 
 const ALL_KEYS = [
-    'CREATE_ROOMS',
-    'DELETE_ROOMS',
     'EDIT_ROOM_HALL',
     'EDIT_ROOM_IVITSH',
     'EDIT_ROOM_IFMEN',
@@ -36,6 +34,8 @@ const ALL_KEYS = [
     'EDIT_ROOM_IPTD',
     'EDIT_ROOM_IPP',
 ];
+
+const DEPRECATED_KEYS = ['CREATE_ROOMS', 'DELETE_ROOMS'];
 
 async function initDbAndSeed() {
     const client = new Client({ connectionString: CONN_STR });
@@ -48,6 +48,15 @@ async function initDbAndSeed() {
         await client.query(fs.readFileSync('schema.sql', 'utf8'));
     }
 
+    // Clean deprecated keys (room creation/deletion is admin-only)
+    for (const dep of DEPRECATED_KEYS) {
+        await client.query('DELETE FROM keys WHERE key = $1', [dep]);
+        await client.query(
+            'UPDATE moderators SET permissions = array_remove(permissions, $1) WHERE $1 = ANY(permissions)',
+            [dep]
+        );
+    }
+
     // Seed all keys idempotently
     for (const k of ALL_KEYS) {
         await client.query('INSERT INTO keys (key) VALUES ($1) ON CONFLICT (key) DO NOTHING', [k]);
@@ -57,7 +66,7 @@ async function initDbAndSeed() {
     const passHash = await bcrypt.hash('123456', 10);
     const seedUsers = [
         { token: 'local-admin-token-001', name: 'Администратор', email: 'admin@museum.local', status: 'admin', perms: null },
-        { token: 'local-moder1-token-002', name: 'Модератор 1', email: 'moder1@museum.local', status: 'moderator', perms: ['EDIT_ROOM_IVITSH', 'EDIT_ROOM_IFMEN', 'CREATE_ROOMS'] },
+        { token: 'local-moder1-token-002', name: 'Модератор 1', email: 'moder1@museum.local', status: 'moderator', perms: ['EDIT_ROOM_IVITSH', 'EDIT_ROOM_IFMEN'] },
         { token: 'local-moder2-token-003', name: 'Модератор 2', email: 'moder2@museum.local', status: 'moderator', perms: ['EDIT_ROOM_HALL', 'EDIT_ROOM_IGNIST'] },
     ];
 
