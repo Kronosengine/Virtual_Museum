@@ -16,6 +16,7 @@ public class MediaViewerUI : MonoBehaviour
     public static int LastClosedAtFrame { get; private set; } = -1;
 
     private Mode mode = Mode.None;
+    private int openedAtFrame = -1;
     private string title = "";
     private string author = "";
     private string caption = "";
@@ -64,6 +65,7 @@ public class MediaViewerUI : MonoBehaviour
     {
         StopVideo();
         mode = Mode.Image;
+        openedAtFrame = Time.frameCount;
         title = string.IsNullOrEmpty(t) ? "Изображение" : t;
         author = a ?? "";
         caption = cap ?? "";
@@ -86,6 +88,7 @@ public class MediaViewerUI : MonoBehaviour
     {
         StopVideo();
         mode = Mode.Video;
+        openedAtFrame = Time.frameCount;
         title = string.IsNullOrEmpty(t) ? "Видеоролик" : t;
         author = a ?? "";
         caption = "";
@@ -193,7 +196,8 @@ public class MediaViewerUI : MonoBehaviour
     {
         if (mode == Mode.None) return;
 
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.F))
+        // Защита от мгновенного закрытия тем же нажатием клавиши F, которым только что открыли просмотр
+        if (Time.frameCount > openedAtFrame && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.F)))
         {
             CloseInternal(true);
             return;

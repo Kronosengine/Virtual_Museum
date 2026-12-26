@@ -786,7 +786,7 @@ public class MuseumAppUI : MonoBehaviour
             alignment = TextAnchor.MiddleLeft,
             clipping = TextClipping.Clip
         };
-        dropdownEmailStyle.normal.textColor = MuseumUITheme.InkMuted;
+        MuseumUITheme.SetAllTextStates(dropdownEmailStyle, MuseumUITheme.InkMuted);
 
         winBtnStyle = new GUIStyle(MuseumUITheme.ButtonSmall)
         {
@@ -803,7 +803,7 @@ public class MuseumAppUI : MonoBehaviour
             alignment = TextAnchor.MiddleLeft,
             clipping = TextClipping.Clip
         };
-        roomChipStyle.normal.textColor = MuseumUITheme.SlateMuted;
+        MuseumUITheme.SetAllTextStates(roomChipStyle, MuseumUITheme.SlateMuted);
 
         keyRowStyle = new GUIStyle(MuseumUITheme.ButtonSmall)
         {
@@ -818,7 +818,7 @@ public class MuseumAppUI : MonoBehaviour
             fontSize = 16,
             alignment = TextAnchor.MiddleLeft
         };
-        darkTitleStyle.normal.textColor = MuseumUITheme.InkGraphite;
+        MuseumUITheme.SetAllTextStates(darkTitleStyle, MuseumUITheme.InkGraphite);
     }
 
     void OnGUI()

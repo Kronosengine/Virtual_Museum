@@ -35,6 +35,7 @@ public class Interactor : MonoBehaviour
     private string openedText = "";
     private float scroll;
     private float maxScroll;
+    private int infoOpenedAtFrame = -1;
     private int enableMovementAtFrame;
     private bool relockCursorAfterClose;
     private readonly Dictionary<string, string> textCache = new Dictionary<string, string>();
@@ -71,7 +72,7 @@ public class Interactor : MonoBehaviour
             scroll += keys * 500f * Time.unscaledDeltaTime;
             scroll = Mathf.Clamp(scroll, 0f, maxScroll);
 
-            if (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.Escape))
+            if (Time.frameCount > infoOpenedAtFrame && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.Escape)))
                 CloseInfo(true);
             return;
         }
@@ -214,6 +215,7 @@ public class Interactor : MonoBehaviour
     void OpenInfo(RoomObject ro)
     {
         opened = ro;
+        infoOpenedAtFrame = Time.frameCount;
         IsReadingPanelOpen = true;
         openedText = GetInfoText(ro.data);
         scroll = 0f;

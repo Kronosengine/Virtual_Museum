@@ -196,6 +196,75 @@ public static class MediaStore
         return UploadMultipartAsync("uploadBlendRoom", localFilePath, "Конвертация .blend и света на сервере...");
     }
 
+    public static async Task<UploadResult> DeleteMediaFileAsync(string mediaPath)
+    {
+        if (string.IsNullOrWhiteSpace(mediaPath))
+            return new UploadResult { ok = false, res = "Путь не указан" };
+
+        using (ServerLoadingUI.Track("Удаление медиа с сервера..."))
+        {
+            try
+            {
+                string body = JsonConvert.SerializeObject(new { path = mediaPath });
+                using (StringContent content = new StringContent(body, Encoding.UTF8, "application/json"))
+                using (HttpResponseMessage resp = await uploadHttp.PostAsync($"{AppConfig.URL}/deleteMedia", content))
+                {
+                    string raw = await resp.Content.ReadAsStringAsync();
+                    UploadResult parsed = null;
+                    try { parsed = JsonConvert.DeserializeObject<UploadResult>(raw); } catch { }
+                    bool ok = parsed != null ? parsed.ok : resp.IsSuccessStatusCode;
+                    if (ok)
+                    {
+                        string key = mediaPath.Trim().Replace('\\', '/');
+                        if (imageCache.TryGetValue(key, out Texture2D tex))
+                        {
+                            imageCache.Remove(key);
+                            if (tex != null) UnityEngine.Object.Destroy(tex);
+                        }
+                        await LoadMediaListAsync();
+                    }
+                    return parsed ?? new UploadResult { ok = ok, res = ok ? "Файл удалён" : raw };
+                }
+            }
+            catch (Exception e)
+            {
+                return new UploadResult { ok = false, res = "Ошибка сети: " + e.Message };
+            }
+        }
+    }
+
+    public static async Task<UploadResult> DeleteModelFileAsync(string modelRelPath)
+    {
+        if (string.IsNullOrWhiteSpace(modelRelPath))
+            return new UploadResult { ok = false, res = "Путь к модели не указан" };
+
+        using (ServerLoadingUI.Track("Удаление 3D-модели с сервера..."))
+        {
+            try
+            {
+                string body = JsonConvert.SerializeObject(new { path = modelRelPath });
+                using (StringContent content = new StringContent(body, Encoding.UTF8, "application/json"))
+                using (HttpResponseMessage resp = await uploadHttp.PostAsync($"{AppConfig.URL}/deleteModel", content))
+                {
+                    string raw = await resp.Content.ReadAsStringAsync();
+                    UploadResult parsed = null;
+                    try { parsed = JsonConvert.DeserializeObject<UploadResult>(raw); } catch { }
+                    bool ok = parsed != null ? parsed.ok : resp.IsSuccessStatusCode;
+                    if (ok)
+                    {
+                        ModelStore.ClearCache();
+                        await ModelStore.ReloadManifest();
+                    }
+                    return parsed ?? new UploadResult { ok = ok, res = ok ? "Модель удалена" : raw };
+                }
+            }
+            catch (Exception e)
+            {
+                return new UploadResult { ok = false, res = "Ошибка сети: " + e.Message };
+            }
+        }
+    }
+
     static async Task<UploadResult> UploadMultipartAsync(string endpoint, string localFilePath, string label)
     {
         if (string.IsNullOrEmpty(localFilePath) || !File.Exists(localFilePath))

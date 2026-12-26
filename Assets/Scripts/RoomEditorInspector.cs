@@ -170,10 +170,11 @@ public partial class RoomEditor
         GUI.DrawTexture(hdr, Texture2D.whiteTexture);
         GUI.color = Color.white;
         GUIStyle hdrTitle = new GUIStyle(MuseumUITheme.ParchmentTitle) { fontSize = 15 };
+        MuseumUITheme.SetAllTextStates(hdrTitle, MuseumUITheme.InkGraphite);
         string objName = !string.IsNullOrEmpty(d.label) ? d.label : (!string.IsNullOrEmpty(d.id) ? d.id : selected.name);
-        GUI.Label(new Rect(hdr.x + 14f, hdr.y, hdr.width - 110f, hdr.height), "НАСТРОЙКА // " + objName.ToUpperInvariant(), hdrTitle);
+        GUI.Label(new Rect(hdr.x + 14f, hdr.y, hdr.width - 140f, hdr.height), "НАСТРОЙКА // " + objName.ToUpperInvariant(), hdrTitle);
 
-        if (GUI.Button(new Rect(panel.xMax - 98f, panel.y + 7f, 86f, 28f), "ГОТОВО (I)", MuseumUITheme.PrimaryCtaButton))
+        if (GUI.Button(new Rect(panel.xMax - 128f, panel.y + 7f, 116f, 28f), "ГОТОВО (I)", MuseumUITheme.PrimaryCtaButton))
             Defer(() => CloseInspector(true));
 
         MuseumUITheme.DrawCassetteRibbon(new Rect(hdr.x, hdr.yMax, hdr.width, 2.5f), 1f);

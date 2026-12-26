@@ -188,25 +188,13 @@ public static class MuseumUITheme
         tileNormalTex = BuildFlatBordered(32, 32, new Color(0.992f, 0.988f, 0.978f, 0.90f), new Color(0.11f, 0.13f, 0.18f, 0.20f), Color.clear, false);
         tileHoverTex = BuildFlatBordered(32, 32, new Color(1.000f, 1.000f, 1.000f, 0.98f), new Color(0.11f, 0.13f, 0.18f, 0.60f), TapeAmber, true);
 
-        TitleGold = new GUIStyle(GUI.skin.label) { font = sansBoldFont, fontSize = 17, wordWrap = true };
-        TitleGold.normal.textColor = InkGraphite;
-
-        HeaderBrass = new GUIStyle(GUI.skin.label) { font = sansBoldFont, fontSize = 12 };
-        HeaderBrass.normal.textColor = TapeRed;
-
-        BodyCream = new GUIStyle(GUI.skin.label) { font = sansFont, fontSize = 15, wordWrap = true };
-        BodyCream.normal.textColor = InkGraphite;
-
-        SmallCream = new GUIStyle(GUI.skin.label) { font = sansFont, fontSize = 13, wordWrap = true };
-        SmallCream.normal.textColor = SlateMuted;
-
-        SmallCenter = new GUIStyle(SmallCream) { alignment = TextAnchor.MiddleCenter };
-
-        PromptStyle = new GUIStyle(GUI.skin.label) { font = sansBoldFont, fontSize = 15, alignment = TextAnchor.MiddleCenter };
-        PromptStyle.normal.textColor = InkGraphite;
-
-        ToastStyle = new GUIStyle(GUI.skin.label) { font = sansBoldFont, fontSize = 14, alignment = TextAnchor.MiddleCenter, wordWrap = true };
-        ToastStyle.normal.textColor = InkGraphite;
+        TitleGold = MakeLabelStyle(sansBoldFont, 17, InkGraphite, TextAnchor.UpperLeft, true);
+        HeaderBrass = MakeLabelStyle(sansBoldFont, 12, TapeRed, TextAnchor.UpperLeft, false);
+        BodyCream = MakeLabelStyle(sansFont, 15, InkGraphite, TextAnchor.UpperLeft, true);
+        SmallCream = MakeLabelStyle(sansFont, 13, SlateMuted, TextAnchor.UpperLeft, true);
+        SmallCenter = MakeLabelStyle(sansFont, 13, SlateMuted, TextAnchor.MiddleCenter, true);
+        PromptStyle = MakeLabelStyle(sansBoldFont, 15, InkGraphite, TextAnchor.MiddleCenter, false);
+        ToastStyle = MakeLabelStyle(sansBoldFont, 14, InkGraphite, TextAnchor.MiddleCenter, true);
 
         ButtonBronze = MakeFlatBtn(14, sansBoldFont, InkGraphite, InkGraphite, InkGraphite, btnLightNormal, btnLightHover, btnLightActive);
         ButtonSmall = MakeFlatBtn(13, sansBoldFont, InkGraphite, InkGraphite, InkGraphite, btnLightNormal, btnLightHover, btnLightActive);
@@ -225,9 +213,9 @@ public static class MuseumUITheme
         TextFieldDark.normal.background = fieldLightTex;
         TextFieldDark.focused.background = fieldLightTex;
         TextFieldDark.hover.background = fieldLightTex;
-        TextFieldDark.normal.textColor = InkGraphite;
+        TextFieldDark.active.background = fieldLightTex;
+        SetAllTextStates(TextFieldDark, InkGraphite);
         TextFieldDark.focused.textColor = Color.black;
-        TextFieldDark.hover.textColor = InkGraphite;
         TextFieldDark.border = new RectOffset(2, 2, 2, 2);
 
         TextAreaDark = new GUIStyle(GUI.skin.textArea)
@@ -240,71 +228,39 @@ public static class MuseumUITheme
         TextAreaDark.normal.background = fieldLightTex;
         TextAreaDark.focused.background = fieldLightTex;
         TextAreaDark.hover.background = fieldLightTex;
-        TextAreaDark.normal.textColor = InkGraphite;
+        TextAreaDark.active.background = fieldLightTex;
+        SetAllTextStates(TextAreaDark, InkGraphite);
         TextAreaDark.focused.textColor = Color.black;
-        TextAreaDark.hover.textColor = InkGraphite;
         TextAreaDark.border = new RectOffset(2, 2, 2, 2);
 
-        TileTitle = new GUIStyle(GUI.skin.label)
-        {
-            font = sansBoldFont,
-            fontSize = 12,
-            alignment = TextAnchor.MiddleCenter,
-            clipping = TextClipping.Clip,
-            wordWrap = false
-        };
-        TileTitle.normal.textColor = InkGraphite;
+        TileTitle = MakeLabelStyle(sansBoldFont, 12, InkGraphite, TextAnchor.MiddleCenter, false);
+        TileTitle.clipping = TextClipping.Clip;
 
-        TileBig = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 32, alignment = TextAnchor.MiddleCenter };
-        TileBig.normal.textColor = InkGraphite;
+        TileBig = MakeLabelStyle(monoBoldFont, 32, InkGraphite, TextAnchor.MiddleCenter, false);
+        ParchmentTitle = MakeLabelStyle(monoBoldFont, 18, InkGraphite, TextAnchor.MiddleLeft, true);
+        ParchmentBody = MakeLabelStyle(sansFont, 18, InkGraphite, TextAnchor.UpperLeft, true);
+        ParchmentHint = MakeLabelStyle(monoBoldFont, 12, SlateMuted, TextAnchor.MiddleCenter, false);
 
-        ParchmentTitle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 18, alignment = TextAnchor.MiddleLeft, wordWrap = true };
-        ParchmentTitle.normal.textColor = InkGraphite;
+        BrandTitle = MakeLabelStyle(monoBoldFont, 15, InkGraphite, TextAnchor.MiddleLeft, false);
+        TopBarLabel = MakeLabelStyle(monoFont ?? sansFont, 13, SlateMuted, TextAnchor.MiddleLeft, false);
+        TopBarLabel.clipping = TextClipping.Clip;
 
-        ParchmentBody = new GUIStyle(GUI.skin.label) { font = sansFont, fontSize = 18, wordWrap = true };
-        ParchmentBody.normal.textColor = InkGraphite;
+        ErrorLabel = MakeLabelStyle(sansBoldFont, 13, AccentWarn, TextAnchor.UpperLeft, true);
+        BadgeText = MakeLabelStyle(monoBoldFont, 12, Color.white, TextAnchor.MiddleCenter, false);
 
-        ParchmentHint = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 12, alignment = TextAnchor.MiddleCenter };
-        ParchmentHint.normal.textColor = SlateMuted;
+        hudHeaderStyle = MakeLabelStyle(sansBoldFont, 13, InkGraphite, TextAnchor.MiddleRight, false);
+        hudHeaderStyle.padding = new RectOffset(0, 0, 0, 0);
+        hudHeaderStyle.margin = new RectOffset(0, 0, 0, 0);
 
-        BrandTitle = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 15, alignment = TextAnchor.MiddleLeft, wordWrap = false };
-        BrandTitle.normal.textColor = InkGraphite;
+        hudActionStyle = MakeLabelStyle(sansBoldFont, 15, InkGraphite, TextAnchor.MiddleRight, false);
+        hudActionStyle.padding = new RectOffset(0, 0, 0, 0);
+        hudActionStyle.margin = new RectOffset(0, 0, 0, 0);
+        hudActionStyle.contentOffset = new Vector2(0f, -1.5f);
 
-        TopBarLabel = new GUIStyle(GUI.skin.label) { font = monoFont ?? sansFont, fontSize = 13, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Clip };
-        TopBarLabel.normal.textColor = SlateMuted;
-
-        ErrorLabel = new GUIStyle(GUI.skin.label) { font = sansBoldFont, fontSize = 13, wordWrap = true };
-        ErrorLabel.normal.textColor = AccentWarn;
-
-        BadgeText = new GUIStyle(GUI.skin.label) { font = monoBoldFont, fontSize = 12, alignment = TextAnchor.MiddleCenter, wordWrap = false };
-        BadgeText.normal.textColor = Color.white;
-
-        hudHeaderStyle = new GUIStyle(GUI.skin.label)
-        {
-            font = sansBoldFont,
-            fontSize = 13,
-            alignment = TextAnchor.MiddleRight,
-            padding = new RectOffset(0, 0, 0, 0),
-            margin = new RectOffset(0, 0, 0, 0)
-        };
-        hudActionStyle = new GUIStyle(GUI.skin.label)
-        {
-            font = sansBoldFont,
-            fontSize = 15,
-            alignment = TextAnchor.MiddleRight,
-            padding = new RectOffset(0, 0, 0, 0),
-            margin = new RectOffset(0, 0, 0, 0),
-            contentOffset = new Vector2(0f, -1.5f)
-        };
-        hudKeyStyle = new GUIStyle(GUI.skin.label)
-        {
-            font = sansBoldFont,
-            fontSize = 12,
-            alignment = TextAnchor.MiddleCenter,
-            padding = new RectOffset(0, 0, 0, 0),
-            margin = new RectOffset(0, 0, 0, 0),
-            contentOffset = new Vector2(0f, -2.0f)
-        };
+        hudKeyStyle = MakeLabelStyle(sansBoldFont, 12, InkGraphite, TextAnchor.MiddleCenter, false);
+        hudKeyStyle.padding = new RectOffset(0, 0, 0, 0);
+        hudKeyStyle.margin = new RectOffset(0, 0, 0, 0);
+        hudKeyStyle.contentOffset = new Vector2(0f, -2.0f);
     }
 
     static void PrewarmFont(Font f)
@@ -317,6 +273,33 @@ public static class MuseumUITheme
         int[] sizes = { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24, 26, 32 };
         foreach (int s in sizes)
             f.RequestCharactersInTexture(chars, s, FontStyle.Normal);
+    }
+
+    // Фиксирует цвет текста во всех состояниях GUIStyle (иначе в тёмной теме Unity Editor hover делает текст белым и невидимым на светлом фоне!)
+    public static void SetAllTextStates(GUIStyle s, Color c)
+    {
+        if (s == null) return;
+        s.normal.textColor = c;
+        s.hover.textColor = c;
+        s.active.textColor = c;
+        s.focused.textColor = c;
+        s.onNormal.textColor = c;
+        s.onHover.textColor = c;
+        s.onActive.textColor = c;
+        s.onFocused.textColor = c;
+    }
+
+    static GUIStyle MakeLabelStyle(Font fnt, int fontSize, Color col, TextAnchor align, bool wrap)
+    {
+        GUIStyle s = new GUIStyle(GUI.skin.label)
+        {
+            font = fnt,
+            fontSize = fontSize,
+            alignment = align,
+            wordWrap = wrap
+        };
+        SetAllTextStates(s, col);
+        return s;
     }
 
     static GUIStyle MakeFlatBtn(int fontSize, Font fnt, Color normText, Color hovText, Color actText, Texture2D norm, Texture2D hov, Texture2D act)
@@ -333,10 +316,18 @@ public static class MuseumUITheme
         s.hover.background = hov;
         s.active.background = act;
         s.focused.background = norm;
+        s.onNormal.background = norm;
+        s.onHover.background = hov;
+        s.onActive.background = act;
+        s.onFocused.background = norm;
         s.normal.textColor = normText;
         s.hover.textColor = hovText;
         s.active.textColor = actText;
         s.focused.textColor = normText;
+        s.onNormal.textColor = normText;
+        s.onHover.textColor = hovText;
+        s.onActive.textColor = actText;
+        s.onFocused.textColor = normText;
         s.border = new RectOffset(3, 3, 3, 3);
         return s;
     }
@@ -738,10 +729,10 @@ public static class MuseumUITheme
     {
         if (withShadow)
         {
-            style.normal.textColor = shadowCol;
+            SetAllTextStates(style, shadowCol);
             GUI.Label(new Rect(r.x + 1f, r.y + 1f, r.width, r.height), text, style);
         }
-        style.normal.textColor = textCol;
+        SetAllTextStates(style, textCol);
         GUI.Label(r, text, style);
     }
 

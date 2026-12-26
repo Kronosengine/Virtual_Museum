@@ -47,6 +47,16 @@ public static class ContentStore
     static readonly HttpClient http = AppConfig.Http;
     static readonly Dictionary<string, Task<bool>> pushChain = new Dictionary<string, Task<bool>>();
 
+    // Быстрый RAM-кэш комнат (убирает чтение .json с диска внутри OnGUI — стабильные 120 FPS!)
+    static List<RoomInfo> cachedRoomList;
+    static readonly Dictionary<string, RoomData> cachedRoomData = new Dictionary<string, RoomData>(StringComparer.OrdinalIgnoreCase);
+
+    public static void InvalidateRoomCache()
+    {
+        cachedRoomList = null;
+        cachedRoomData.Clear();
+    }
+
     // true, если список комнат хотя бы раз успешно получен с сервера. Тогда заводские комнаты из StreamingAssets не показываются.
     public static bool Synced { get; private set; }
     public static string StartRoomId { get; private set; } = "hall";
@@ -147,12 +157,44 @@ public static class ContentStore
         string p = Path.Combine(Root, rel);
         Directory.CreateDirectory(Path.GetDirectoryName(p));
         File.WriteAllText(p, text, new UTF8Encoding(false));
+        if (IsRoomJson(rel)) InvalidateRoomCache();
     }
 
-    // ---------- комнаты: список ----------
+    // ---------- комнаты: список (кэшируется в RAM, сбрасывается при Sync/Save/Delete) ----------
+
+    public static RoomData ReadRoomDataCached(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        if (cachedRoomData.TryGetValue(id, out RoomData cached))
+            return cached;
+
+        string json = ReadText("Rooms/" + id + ".json");
+        if (string.IsNullOrEmpty(json))
+        {
+            cachedRoomData[id] = null;
+            return null;
+        }
+        try
+        {
+            RoomData d = JsonUtility.FromJson<RoomData>(json.TrimStart('\uFEFF'));
+            if (d != null && d.objects != null)
+                foreach (ObjectData o in d.objects)
+                    if (o != null) o.EnsureInteractionDefaults();
+            cachedRoomData[id] = d;
+            return d;
+        }
+        catch
+        {
+            cachedRoomData[id] = null;
+            return null;
+        }
+    }
 
     public static List<RoomInfo> ListRooms()
     {
+        if (cachedRoomList != null)
+            return new List<RoomInfo>(cachedRoomList);
+
         HashSet<string> ids = new HashSet<string>();
         CollectRoomIds(Path.Combine(Root, "Rooms"), ids);
         if (!Synced) CollectRoomIds(Path.Combine(Application.streamingAssetsPath, "Rooms"), ids);   // сервера не было, показываем заводские
@@ -161,16 +203,13 @@ public static class ContentStore
         foreach (string id in ids)
         {
             string title = id;
-            try
-            {
-                RoomData d = JsonUtility.FromJson<RoomData>(ReadText("Rooms/" + id + ".json"));
-                if (d != null && !string.IsNullOrEmpty(d.title)) title = d.title;
-            }
-            catch (Exception) { }
+            RoomData d = ReadRoomDataCached(id);
+            if (d != null && !string.IsNullOrEmpty(d.title)) title = d.title;
             result.Add(new RoomInfo { id = id, title = title });
         }
         result.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
-        return result;
+        cachedRoomList = result;
+        return new List<RoomInfo>(cachedRoomList);
     }
 
     static void CollectRoomIds(string dir, HashSet<string> ids)
@@ -259,6 +298,7 @@ public static class ContentStore
 
             try { Directory.CreateDirectory(Root); File.WriteAllText(MigrationMark, "ok"); } catch (Exception) { }
             Synced = true;
+            InvalidateRoomCache();
             return true;
         }
     }
@@ -304,6 +344,7 @@ public static class ContentStore
 
                     if (File.Exists(p) && HashBytes(data) != hash) ArchiveLocal(id, ".replaced");
                     WriteBytes(p, data);   // байты пишем как есть, чтобы хэш копии совпал с серверным
+                    InvalidateRoomCache();
                     return true;
                 }
             }
@@ -358,6 +399,7 @@ public static class ContentStore
         string p = LocalRoomPath(id);
         if (File.Exists(p)) { ArchiveLocal(id, ".deleted"); File.Delete(p); }
         ClearPending(id);
+        InvalidateRoomCache();
         return true;
     }
 

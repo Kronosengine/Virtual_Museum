@@ -185,7 +185,7 @@ public class ServerLoadingUI : MonoBehaviour
                 alignment = TextAnchor.MiddleLeft,
                 wordWrap = true
             };
-            titleStyle.normal.textColor = MuseumUITheme.InkGraphite;
+            MuseumUITheme.SetAllTextStates(titleStyle, MuseumUITheme.InkGraphite);
 
             statusStyle = new GUIStyle(GUI.skin.label)
             {
@@ -194,7 +194,7 @@ public class ServerLoadingUI : MonoBehaviour
                 alignment = TextAnchor.MiddleLeft,
                 wordWrap = true
             };
-            statusStyle.normal.textColor = MuseumUITheme.SlateMuted;
+            MuseumUITheme.SetAllTextStates(statusStyle, MuseumUITheme.SlateMuted);
 
             tagStyle = new GUIStyle(GUI.skin.label)
             {
@@ -202,7 +202,7 @@ public class ServerLoadingUI : MonoBehaviour
                 fontSize = 12,
                 alignment = TextAnchor.MiddleLeft
             };
-            tagStyle.normal.textColor = MuseumUITheme.TapeRed;
+            MuseumUITheme.SetAllTextStates(tagStyle, MuseumUITheme.TapeRed);
 
             miniStyle = new GUIStyle(GUI.skin.label)
             {
@@ -211,7 +211,7 @@ public class ServerLoadingUI : MonoBehaviour
                 alignment = TextAnchor.MiddleLeft,
                 clipping = TextClipping.Clip
             };
-            miniStyle.normal.textColor = MuseumUITheme.InkGraphite;
+            MuseumUITheme.SetAllTextStates(miniStyle, MuseumUITheme.InkGraphite);
         }
     }
 

@@ -96,21 +96,7 @@ public static class RoomNavigation
 
     public static RoomData ReadRoomData(string roomId)
     {
-        if (string.IsNullOrWhiteSpace(roomId)) return null;
-        string json = ContentStore.ReadText("Rooms/" + roomId + ".json");
-        if (string.IsNullOrEmpty(json)) return null;
-        try
-        {
-            RoomData d = JsonUtility.FromJson<RoomData>(json.TrimStart('\uFEFF'));
-            if (d != null && d.objects != null)
-                foreach (ObjectData o in d.objects)
-                    if (o != null) o.EnsureInteractionDefaults();
-            return d;
-        }
-        catch
-        {
-            return null;
-        }
+        return ContentStore.ReadRoomDataCached(roomId);
     }
 
     public static bool HasExitBack(RoomData data)

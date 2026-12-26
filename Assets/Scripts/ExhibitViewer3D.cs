@@ -18,6 +18,7 @@ public class ExhibitViewer3D : MonoBehaviour
     public static int LastClosedAtFrame { get; private set; } = -1;
 
     private bool active;
+    private int openedAtFrame = -1;
     private Transform studioRoot;
     private Transform pivot;
     private Transform studioFloorRoot;
@@ -339,6 +340,7 @@ public class ExhibitViewer3D : MonoBehaviour
         EnsureRenderTexture(Screen.width, Screen.height);
         ResetCamera(true);
         active = true;
+        openedAtFrame = Time.frameCount;
         dragging = false;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -421,7 +423,8 @@ public class ExhibitViewer3D : MonoBehaviour
     {
         if (!active) return;
 
-        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.C))
+        // Защита от мгновенного закрытия тем же нажатием клавиши C, которым только что открыли осмотр
+        if (Time.frameCount > openedAtFrame && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.C)))
         {
             CloseInternal(true);
             return;
@@ -490,7 +493,7 @@ public class ExhibitViewer3D : MonoBehaviour
             fontSize = 26,
             wordWrap = true
         };
-        bigTitleStyle.normal.textColor = MuseumUITheme.InkGraphite;
+        MuseumUITheme.SetAllTextStates(bigTitleStyle, MuseumUITheme.InkGraphite);
 
         tagStyle = new GUIStyle(MuseumUITheme.HeaderBrass) { fontSize = 12 };
         authorStyle = new GUIStyle(MuseumUITheme.TopBarLabel) { fontSize = 14 };

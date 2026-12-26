@@ -14,7 +14,7 @@ using UnityEngine;
 // Вкладка «Комнаты»: доступ по ключам, размер и вход текущей комнаты, создание новой из модели, переход, привязка к картине-порталу, удаление.
 public partial class RoomEditor
 {
-    private enum MenuTab { Items, Rooms }
+    private enum MenuTab { Items, Rooms, Files }
     private enum ItemFilter { All, Special, Furniture3D, Awards3D, Uploaded, Basic }
 
     private class Entry
@@ -37,7 +37,7 @@ public partial class RoomEditor
     private bool menuOpen;
     private MenuTab tab = MenuTab.Items;
     private ItemFilter itemFilter = ItemFilter.All;
-    private Vector2 scrollItems, scrollRooms;
+    private Vector2 scrollItems, scrollRooms, scrollFiles;
     private readonly List<Entry> allItems = new List<Entry>();         // предметы всех категорий в порядке показа
     private readonly List<Entry> roomModelEntries = new List<Entry>();
     private List<RoomInfo> roomList = new List<RoomInfo>();
@@ -808,11 +808,14 @@ public partial class RoomEditor
         TabButton("ПРЕДМЕТЫ", MenuTab.Items);
         GUILayout.Space(6f);
         TabButton("КОМНАТЫ", MenuTab.Rooms);
+        GUILayout.Space(6f);
+        TabButton("ФАЙЛЫ", MenuTab.Files);
         GUILayout.EndHorizontal();
         GUILayout.Space(8f);
 
         if (tab == MenuTab.Items) DrawItemsTab();
-        else DrawRoomsTab();
+        else if (tab == MenuTab.Rooms) DrawRoomsTab();
+        else DrawFilesTab();
 
         if (!string.IsNullOrEmpty(menuMessage))
         {
