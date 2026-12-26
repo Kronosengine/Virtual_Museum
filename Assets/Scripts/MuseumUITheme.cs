@@ -74,23 +74,26 @@ public static class MuseumUITheme
     public static readonly Color AccentWarn = new Color(0.815f, 0.220f, 0.155f, 1f);
 
     // Нежные полупастельные акценты для парящего HUD справа снизу (без коробок!)
-    public static readonly Color HudPastelMint = new Color(0.56f, 0.89f, 0.72f, 0.92f);        // [E] Телепорт / действие
-    public static readonly Color HudPastelAmber = new Color(0.96f, 0.78f, 0.50f, 0.92f);       // [F] Описание / медиа
-    public static readonly Color HudPastelCyan = new Color(0.56f, 0.84f, 0.92f, 0.92f);        // [C] 3D-осмотр
-    public static readonly Color HudPastelCoral = new Color(0.95f, 0.58f, 0.52f, 0.92f);       // Закрыть / сброс
-    public static readonly Color HudPastelIvory = new Color(0.94f, 0.92f, 0.87f, 0.88f);       // Нейтральное действие
+    public static readonly Color HudPastelMint = new Color(0.46f, 0.90f, 0.68f, 0.96f);        // [E] Телепорт / действие (мята-изумруд)
+    public static readonly Color HudPastelLavender = new Color(0.75f, 0.68f, 1.00f, 0.96f);    // [F] Описание / медиа (лавандовый ретро-фиолет)
+    public static readonly Color HudPastelAmber = new Color(0.96f, 0.76f, 0.46f, 0.96f);       // Вспомогательный янтарь
+    public static readonly Color HudPastelCyan = new Color(0.46f, 0.85f, 0.96f, 0.96f);        // [C] 3D-осмотр (небесно-бирюзовый)
+    public static readonly Color HudPastelCoral = new Color(0.98f, 0.56f, 0.50f, 0.96f);       // Закрыть / сброс
+    public static readonly Color HudPastelIvory = new Color(0.95f, 0.93f, 0.88f, 0.92f);       // Нейтральное действие
 
     // Чистые насыщенные оттенки для светлой галерейной 3D-студии (без белой обводки!)
-    public static readonly Color StudioInkMint = new Color(0.11f, 0.44f, 0.28f, 0.94f);
-    public static readonly Color StudioInkAmber = new Color(0.64f, 0.36f, 0.11f, 0.94f);
-    public static readonly Color StudioInkCyan = new Color(0.12f, 0.40f, 0.52f, 0.94f);
-    public static readonly Color StudioInkCoral = new Color(0.68f, 0.20f, 0.16f, 0.94f);
-    public static readonly Color StudioInkSlate = new Color(0.16f, 0.18f, 0.22f, 0.92f);
+    public static readonly Color StudioInkMint = new Color(0.11f, 0.46f, 0.30f, 0.95f);
+    public static readonly Color StudioInkLavender = new Color(0.34f, 0.25f, 0.66f, 0.95f);
+    public static readonly Color StudioInkAmber = new Color(0.68f, 0.38f, 0.12f, 0.95f);
+    public static readonly Color StudioInkCyan = new Color(0.12f, 0.42f, 0.56f, 0.95f);
+    public static readonly Color StudioInkCoral = new Color(0.72f, 0.20f, 0.16f, 0.95f);
+    public static readonly Color StudioInkSlate = new Color(0.15f, 0.17f, 0.22f, 0.94f);
 
     private static Texture2D paperGrainTileTex;
     private static Texture2D topBarTex;
     private static Texture2D keycapOutlineTex;
     private static Texture2D circleOutlineTex;
+    private static readonly Dictionary<string, Texture2D> vectorKeyIcons = new Dictionary<string, Texture2D>();
     private static Texture2D btnLightNormal, btnLightHover, btnLightActive;
     private static Texture2D btnDarkTab, btnCtaGreen, btnCtaGreenHover, btnDangerFlat;
     private static Texture2D fieldLightTex;
@@ -162,8 +165,11 @@ public static class MuseumUITheme
 
         paperGrainTileTex = BuildPaperGrainTile(128, 128);
         topBarTex = BuildFlatTexture(new Color(0.958f, 0.950f, 0.928f, 0.92f));
-        keycapOutlineTex = BuildKeycapOutlineTex(64, 64, 24, 2.8f);
-        circleOutlineTex = BuildCircleOutlineTex(64, 3.0f);
+        keycapOutlineTex = BuildKeycapOutlineTex(96, 96, 36, 7.2f);
+        circleOutlineTex = BuildCircleOutlineTex(96, 7.2f);
+        vectorKeyIcons.Clear();
+        foreach (string k in new[] { "E", "F", "C", "R", "Q" })
+            vectorKeyIcons[k] = BuildVectorKeyCircleIcon(k, 96);
 
         // Плоские минималистичные светлые кнопки с тончайшей 1px рамкой (никакого объёма!)
         btnLightNormal = BuildFlatBordered(32, 32, new Color(1.00f, 0.996f, 0.988f, 0.92f), new Color(0.11f, 0.13f, 0.18f, 0.24f), Color.clear, false);
@@ -276,7 +282,7 @@ public static class MuseumUITheme
         hudHeaderStyle = new GUIStyle(GUI.skin.label)
         {
             font = sansBoldFont,
-            fontSize = 12,
+            fontSize = 13,
             alignment = TextAnchor.MiddleRight,
             padding = new RectOffset(0, 0, 0, 0),
             margin = new RectOffset(0, 0, 0, 0)
@@ -284,10 +290,11 @@ public static class MuseumUITheme
         hudActionStyle = new GUIStyle(GUI.skin.label)
         {
             font = sansBoldFont,
-            fontSize = 13,
+            fontSize = 15,
             alignment = TextAnchor.MiddleRight,
             padding = new RectOffset(0, 0, 0, 0),
-            margin = new RectOffset(0, 0, 0, 0)
+            margin = new RectOffset(0, 0, 0, 0),
+            contentOffset = new Vector2(0f, -1.5f)
         };
         hudKeyStyle = new GUIStyle(GUI.skin.label)
         {
@@ -296,7 +303,7 @@ public static class MuseumUITheme
             alignment = TextAnchor.MiddleCenter,
             padding = new RectOffset(0, 0, 0, 0),
             margin = new RectOffset(0, 0, 0, 0),
-            contentOffset = new Vector2(0f, -0.5f)
+            contentOffset = new Vector2(0f, -2.0f)
         };
     }
 
@@ -516,57 +523,57 @@ public static class MuseumUITheme
         GUI.Label(new Rect(r.x + 16f, r.y + 4f, r.width - 26f, r.height - 8f), text, ToastStyle);
     }
 
-    // ---------- ПРАВЫЙ НИЖНИЙ ПАРЯЩИЙ HUD (круглые/капсульные иконки клавиш + чистая типографика без коробок) ----------
+    // ---------- ПРАВЫЙ НИЖНИЙ ПАРЯЩИЙ HUD (жирные SVG-векторные круглые/капсульные клавиши + чистый текст без коробок) ----------
     public static int DrawBottomRightControls(float screenW, float screenH, string headerTag, IList<ControlHint> hints, bool clickable = false, bool onLightBackground = false)
     {
         if (hints == null || hints.Count == 0) return -1;
         EnsureInitialized();
         Texture2D white = Texture2D.whiteTexture;
 
-        const float marginR = 28f;
-        const float marginB = 26f;
-        const float keySize = 26f;
-        const float rowGap = 7f;
+        const float marginR = 32f;
+        const float marginB = 30f;
+        const float keySize = 32f;   // крупный уверенный жирный круг, соразмерный жирному 15px шрифту!
+        const float rowGap = 9f;
 
-        // Вычисляем общую ширину правой колонки клавиш (26×26 идеальный круг для E/F/C, капсула для SPACE/КОЛЕСО)
+        // Общая ширина правой колонки клавиш
         float maxKeyW = keySize;
         for (int i = 0; i < hints.Count; i++)
         {
             string k = (hints[i].Key ?? "").ToUpperInvariant();
             if (k.Length > 1)
             {
-                hudKeyStyle.fontSize = 10;
-                float kw = Mathf.Max(38f, hudKeyStyle.CalcSize(new GUIContent(k)).x + 14f);
+                hudKeyStyle.fontSize = 11;
+                float kw = Mathf.Max(46f, hudKeyStyle.CalcSize(new GUIContent(k)).x + 18f);
                 if (kw > maxKeyW) maxKeyW = kw;
             }
         }
         hudKeyStyle.fontSize = 12;
 
         float totalRowsH = hints.Count * keySize + (hints.Count - 1) * rowGap;
-        float headerH = string.IsNullOrEmpty(headerTag) ? 0f : 24f;
+        float headerH = string.IsNullOrEmpty(headerTag) ? 0f : 28f;
         float startY = screenH - marginB - totalRowsH - headerH;
         float rightX = screenW - marginR;
 
         bool drawShadow = !onLightBackground;
-        Color shadowCol = new Color(0.02f, 0.03f, 0.05f, 0.62f);
+        Color shadowCol = new Color(0.02f, 0.03f, 0.05f, 0.72f);
 
-        // Лаконичная подпись объекта сверху справа + тонкая нить
+        // Заголовок объекта сверху справа + тонкая полоска
         if (!string.IsNullOrEmpty(headerTag))
         {
             string tagUp = headerTag.ToUpperInvariant();
-            float tagW = Mathf.Clamp(hudHeaderStyle.CalcSize(new GUIContent(tagUp)).x + 8f, 110f, 380f);
-            Rect tagR = new Rect(rightX - tagW, startY, tagW, 18f);
+            float tagW = Mathf.Clamp(hudHeaderStyle.CalcSize(new GUIContent(tagUp)).x + 10f, 120f, 400f);
+            Rect tagR = new Rect(rightX - tagW, startY, tagW, 19f);
 
             Color hdrCol = onLightBackground
-                ? new Color(0.24f, 0.25f, 0.28f, 0.68f)
-                : new Color(0.95f, 0.93f, 0.88f, 0.72f);
+                ? new Color(0.22f, 0.24f, 0.28f, 0.72f)
+                : new Color(0.95f, 0.93f, 0.88f, 0.78f);
             DrawCleanHudLabel(tagR, tagUp, hudHeaderStyle, hdrCol, drawShadow, shadowCol);
 
-            float lineW = Mathf.Min(tagW, 170f);
+            float lineW = Mathf.Min(tagW, 190f);
             GUI.color = onLightBackground
-                ? new Color(0.20f, 0.22f, 0.26f, 0.22f)
-                : new Color(0.95f, 0.92f, 0.86f, 0.26f);
-            GUI.DrawTexture(new Rect(rightX - lineW, startY + 20f, lineW, 1f), white);
+                ? new Color(0.20f, 0.22f, 0.26f, 0.28f)
+                : new Color(0.95f, 0.92f, 0.86f, 0.34f);
+            GUI.DrawTexture(new Rect(rightX - lineW, startY + 21f, lineW, 1.5f), white);
             GUI.color = Color.white;
             startY += headerH;
         }
@@ -578,42 +585,54 @@ public static class MuseumUITheme
             float y = startY + i * (keySize + rowGap);
 
             string keyText = (h.Key ?? "").ToUpperInvariant();
+            bool hasVectorIcon = vectorKeyIcons.TryGetValue(keyText, out Texture2D vecIcon) && vecIcon != null;
             bool isSingleChar = keyText.Length <= 1;
-            hudKeyStyle.fontSize = isSingleChar ? 12 : 10;
+            hudKeyStyle.fontSize = isSingleChar ? 14 : 11;
 
-            float keyW = isSingleChar ? keySize : Mathf.Max(38f, hudKeyStyle.CalcSize(new GUIContent(keyText)).x + 14f);
+            float keyW = isSingleChar ? keySize : Mathf.Max(46f, hudKeyStyle.CalcSize(new GUIContent(keyText)).x + 18f);
             string actText = (h.Label ?? "").ToUpperInvariant();
-            float actW = Mathf.Clamp(hudActionStyle.CalcSize(new GUIContent(actText)).x + 8f, 64f, 360f);
+            float actW = Mathf.Clamp(hudActionStyle.CalcSize(new GUIContent(actText)).x + 10f, 70f, 380f);
 
-            // Правый край колонки строго выровнен, одиночные круги центрированы по центру колонки maxKeyW
             float keyBoxX = rightX - maxKeyW + (maxKeyW - keyW) * 0.5f;
             Rect keyR = new Rect(Mathf.Round(keyBoxX), Mathf.Round(y), Mathf.Round(keyW), keySize);
-            Rect actR = new Rect(Mathf.Round(rightX - maxKeyW - 12f - actW), Mathf.Round(y), Mathf.Round(actW), keySize);
+            Rect actR = new Rect(Mathf.Round(rightX - maxKeyW - 14f - actW), Mathf.Round(y), Mathf.Round(actW), keySize);
             Rect hitR = new Rect(actR.x, y, rightX - actR.x, keySize);
 
             bool hover = clickable && hitR.Contains(Event.current.mousePosition);
             Color c = h.Accent;
-            Color ink = new Color(c.r, c.g, c.b, hover ? 1.0f : Mathf.Clamp01(c.a * 0.92f));
+            Color ink = new Color(c.r, c.g, c.b, hover ? 1.0f : Mathf.Clamp01(c.a * 0.94f));
 
-            // Чистый парящий текст действия (без коробки)
+            // Жирный парящий текст действия (без коробки)
             DrawCleanHudLabel(actR, actText, hudActionStyle, ink, drawShadow, shadowCol);
 
-            // Идеальный круг (для E/F/C/R) или гладкая капсула (для ЛКМ/КОЛЕСО/SPACE) с полым центром
-            if (drawShadow)
+            // Векторная SDF-иконка клавиши (0.00px идеальная центровка буквы и жирная обводка!)
+            if (hasVectorIcon)
             {
-                Rect shR = new Rect(keyR.x + 1f, keyR.y + 1f, keyR.width, keyR.height);
-                GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.50f);
-                if (isSingleChar) GUI.DrawTexture(shR, circleOutlineTex, ScaleMode.StretchToFill);
-                else DrawSlicedOutline(shR, keycapOutlineTex, 13f);
+                if (drawShadow)
+                {
+                    GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.62f);
+                    GUI.DrawTexture(new Rect(keyR.x + 1.5f, keyR.y + 1.5f, keyR.width, keyR.height), vecIcon, ScaleMode.StretchToFill);
+                }
+                GUI.color = ink;
+                GUI.DrawTexture(keyR, vecIcon, ScaleMode.StretchToFill);
+                GUI.color = Color.white;
             }
+            else
+            {
+                if (drawShadow)
+                {
+                    Rect shR = new Rect(keyR.x + 1.5f, keyR.y + 1.5f, keyR.width, keyR.height);
+                    GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.55f);
+                    if (isSingleChar) GUI.DrawTexture(shR, circleOutlineTex, ScaleMode.StretchToFill);
+                    else DrawSlicedOutline(shR, keycapOutlineTex, 15f);
+                }
+                GUI.color = ink;
+                if (isSingleChar) GUI.DrawTexture(keyR, circleOutlineTex, ScaleMode.StretchToFill);
+                else DrawSlicedOutline(keyR, keycapOutlineTex, 15f);
+                GUI.color = Color.white;
 
-            GUI.color = ink;
-            if (isSingleChar) GUI.DrawTexture(keyR, circleOutlineTex, ScaleMode.StretchToFill);
-            else DrawSlicedOutline(keyR, keycapOutlineTex, 13f);
-            GUI.color = Color.white;
-
-            // Буква строго по математическому центру круга/капсулы
-            DrawCleanHudLabel(keyR, keyText, hudKeyStyle, ink, drawShadow, shadowCol);
+                DrawCleanHudLabel(keyR, keyText, hudKeyStyle, ink, drawShadow, shadowCol);
+            }
 
             if (clickable && GUI.Button(hitR, GUIContent.none, GUIStyle.none))
                 clicked = i;
@@ -622,6 +641,93 @@ public static class MuseumUITheme
         hudKeyStyle.fontSize = 12;
         GUI.color = Color.white;
         return clicked;
+    }
+
+    // ---------- SDF-генератор жирных векторных иконок клавиш (E, F, C, R, Q) с математически идеальной центровкой ----------
+
+    static float SdfSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 pa = p - a, ba = b - a;
+        float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Mathf.Max(Vector2.Dot(ba, ba), 1e-6f));
+        return (pa - ba * h).magnitude;
+    }
+
+    static float SdfArc(Vector2 p, Vector2 center, float radius, float startDeg, float endDeg)
+    {
+        Vector2 d = p - center;
+        float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+        if (ang < 0f) ang += 360f;
+        float a0 = ((startDeg % 360f) + 360f) % 360f;
+        float a1 = ((endDeg % 360f) + 360f) % 360f;
+        bool inside = a0 <= a1 ? (ang >= a0 && ang <= a1) : (ang >= a0 || ang <= a1);
+        if (inside) return Mathf.Abs(d.magnitude - radius);
+        Vector2 p0 = center + new Vector2(Mathf.Cos(a0 * Mathf.Deg2Rad), Mathf.Sin(a0 * Mathf.Deg2Rad)) * radius;
+        Vector2 p1 = center + new Vector2(Mathf.Cos(a1 * Mathf.Deg2Rad), Mathf.Sin(a1 * Mathf.Deg2Rad)) * radius;
+        return Mathf.Min((p - p0).magnitude, (p - p1).magnitude);
+    }
+
+    static Texture2D BuildVectorKeyCircleIcon(string key, int size)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[size * size];
+
+        float aa = 2.6f / size;         // плавный антиалиасинг
+        const float ringR = 0.85f;
+        const float ringHalf = 0.072f;  // жирный уверенный круг (~2.3px при 32×32)
+        const float glyphHalf = 0.068f; // жирная геометрическая буква той же толщины!
+
+        for (int y = 0; y < size; y++)
+        {
+            // v = +1 сверху, v = -1 снизу (Unity Texture2D y=0 внизу -> v = -1!)
+            float v = ((y + 0.5f) / size) * 2f - 1f;
+            for (int x = 0; x < size; x++)
+            {
+                float u = ((x + 0.5f) / size) * 2f - 1f;
+                Vector2 p = new Vector2(u, v);
+
+                float dRing = Mathf.Abs(p.magnitude - ringR) - ringHalf;
+                float dGlyph = 10f;
+
+                switch (key)
+                {
+                    case "E":
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f, -0.33f), new Vector2(-0.21f, 0.33f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f,  0.33f), new Vector2( 0.22f, 0.33f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f,  0.00f), new Vector2( 0.16f, 0.00f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f, -0.33f), new Vector2( 0.22f, -0.33f)));
+                        break;
+                    case "F":
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.18f, -0.33f), new Vector2(-0.18f, 0.33f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.18f,  0.33f), new Vector2( 0.22f, 0.33f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.18f,  0.01f), new Vector2( 0.15f, 0.01f)));
+                        break;
+                    case "C":
+                        dGlyph = Mathf.Min(dGlyph, SdfArc(p, new Vector2(0.03f, 0.00f), 0.33f, 44f, 316f));
+                        break;
+                    case "R":
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f, -0.33f), new Vector2(-0.21f, 0.33f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f,  0.33f), new Vector2( 0.04f, 0.33f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f,  0.00f), new Vector2( 0.04f, 0.00f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfArc(p, new Vector2(0.04f, 0.165f), 0.165f, 270f, 90f));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2( 0.04f,  0.00f), new Vector2( 0.23f, -0.33f)));
+                        break;
+                    case "Q":
+                        dGlyph = Mathf.Min(dGlyph, Mathf.Abs((p - new Vector2(0.0f, 0.03f)).magnitude - 0.31f));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(0.08f, -0.09f), new Vector2(0.28f, -0.33f)));
+                        break;
+                }
+                dGlyph -= glyphHalf;
+
+                float d = Mathf.Min(dRing, dGlyph);
+                float a = Mathf.Clamp01(0.5f - d / aa);
+                px[y * size + x] = new Color(1f, 1f, 1f, a);
+            }
+        }
+        tex.SetPixels(px);
+        tex.Apply();
+        return tex;
     }
 
     static void DrawCleanHudLabel(Rect r, string text, GUIStyle style, Color textCol, bool withShadow, Color shadowCol)
