@@ -475,10 +475,24 @@ public class MuseumAppUI : MonoBehaviour
     async Task SwitchProfileAsync(AccountManager.SavedProfile profile)
     {
         accountDropdownOpen = false;
-        activeModal = ModalKind.None;
         RoomEditor.Instance?.CloseMenuForUI();
         bool ok = await AccountManager.SwitchToProfileAsync(profile);
-        if (ok) ShowNotice($"ПРОФИЛЬ: {profile.name} // {Session.RoleLabel.ToUpperInvariant()}");
+        if (ok)
+        {
+            activeModal = ModalKind.None;
+            ShowNotice($"ПРОФИЛЬ: {profile.name} // {Session.RoleLabel.ToUpperInvariant()}");
+        }
+        else
+        {
+            string err = string.IsNullOrEmpty(AccountManager.LastError)
+                ? "Сессия недействительна. Войдите по почте и паролю."
+                : AccountManager.LastError;
+            loginEmail = profile != null ? (profile.email ?? "") : "";
+            loginPass = "";
+            loginErr = err;
+            activeModal = ModalKind.Login;
+            ShowNotice(err, true);
+        }
     }
 
     void SwitchToGuest()
@@ -743,10 +757,17 @@ public class MuseumAppUI : MonoBehaviour
 
     async Task ApplyServerUrlAsync(string url)
     {
+        string prevUrl = AppConfig.URL;
         if (!AppConfig.SetServerUrl(url))
         {
             serverStatusMsg = "Укажите адрес, начинающийся с http:// или https://";
             return;
+        }
+        // При переключении на другой сервер сбрасываем текущую сессию,
+        // чтобы аккаунт от одного сервера никогда не переносился на другой!
+        if (!string.Equals(prevUrl, AppConfig.URL, StringComparison.OrdinalIgnoreCase) && Session.IsLoggedIn)
+        {
+            AccountManager.SwitchToGuest();
         }
         serverStatusMsg = "Сохранено в server_config.txt. Синхронизация...";
         ModelStore.ClearCache();
