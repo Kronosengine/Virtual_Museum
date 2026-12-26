@@ -886,8 +886,42 @@ public partial class RoomEditor : MonoBehaviour
 
     static string Describe(RoomObject ro)
     {
-        string name = !string.IsNullOrEmpty(ro.data.id) ? ro.data.id : ro.name;
-        return name + "  (" + ro.data.type + ")";
+        if (ro == null || ro.data == null) return ro != null ? ro.name : "";
+        ObjectData d = ro.data;
+        d.EnsureInteractionDefaults();
+
+        string name = !string.IsNullOrEmpty(d.label) ? d.label : (!string.IsNullOrEmpty(d.id) ? d.id : ro.name);
+        string sp = d.GetSpecialType();
+        var tags = new System.Collections.Generic.List<string>(3);
+
+        if (sp == "billiard_table" || sp == "cue_rack")
+        {
+            tags.Add("бильярд");
+        }
+        else if (sp == "tv_screen")
+        {
+            tags.Add("ТВ-экран");
+        }
+        else
+        {
+            if (sp == "easel") tags.Add("мольберт");
+            else if (sp == "canvas") tags.Add("картина");
+
+            bool hasTeleport = d.eEnabled && (string.Equals(d.eMode, "back", System.StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(d.target));
+            if (hasTeleport) tags.Add("teleport");
+
+            if (string.IsNullOrEmpty(sp))
+            {
+                if (d.fEnabled)
+                {
+                    string ft = (d.fType ?? "text").ToLowerInvariant();
+                    tags.Add(ft == "video" ? "видео" : (ft == "image" ? "фото" : "текст"));
+                }
+                if (d.cEnabled) tags.Add("3D");
+            }
+        }
+
+        return tags.Count > 0 ? $"{name}  ({string.Join(" · ", tags)})" : name;
     }
 
     void OnGUI()

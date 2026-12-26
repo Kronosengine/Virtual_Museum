@@ -820,7 +820,7 @@ public static class RoomLighting
         probe.farClipPlane = Mathf.Max(roomSpan * 2.5f, 120f);
         probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
         probe.backgroundColor = RenderSettings.ambientSkyColor;
-        probe.cullingMask = ~(1 << 5);
+        probe.cullingMask = ~((1 << 5) | (1 << 30) | (1 << 31));
 
         return probe;
     }
@@ -857,10 +857,15 @@ public static class RoomLighting
         l.renderMode = LightRenderMode.ForcePixel;
     }
 
-    // Применяет индивидуальные настройки света комнаты из JSON (яркость и цветовая температура)
+    // Применяет индивидуальные настройки света комнаты из JSON и изолирует студийные слои 30/31 от ламп зала
     static void ApplyPerRoomLightOverrides(Transform roomRoot, RoomData d)
     {
         if (roomRoot == null || d == null) return;
+
+        int excludeStudio = ~((1 << 30) | (1 << 31));
+        foreach (Light l in roomRoot.GetComponentsInChildren<Light>(true))
+            if (l != null) l.cullingMask &= excludeStudio;
+
         float bright = d.lightBrightness > 0.05f ? Mathf.Clamp(d.lightBrightness, 0.3f, 2.2f) : 1f;
         float warmth = Mathf.Clamp(d.lightWarmth, -1f, 1f);
         if (Mathf.Abs(bright - 1f) < 0.01f && Mathf.Abs(warmth) < 0.01f) return;

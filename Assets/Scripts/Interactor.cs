@@ -340,7 +340,7 @@ public class Interactor : MonoBehaviour
         if (rack != null && BilliardPlayerController.Instance != null)
         {
             bool hasCue = BilliardPlayerController.Instance.HasCue;
-            activeHints.Add(new MuseumUITheme.ControlHint("E", hasCue ? "Поставить кий" : "Взять бильярдный кий", MuseumUITheme.TapeGreen));
+            activeHints.Add(new MuseumUITheme.ControlHint("E", hasCue ? "Поставить кий" : "Взять бильярдный кий", MuseumUITheme.HudPastelMint));
             return "БИЛЬЯРД // СТОЙКА";
         }
 
@@ -348,8 +348,8 @@ public class Interactor : MonoBehaviour
         TVScreenController tv = ro.GetComponentInChildren<TVScreenController>();
         if (tv != null)
         {
-            activeHints.Add(new MuseumUITheme.ControlHint("E", tv.IsPlaying ? "Пауза видео" : "Воспроизвести", MuseumUITheme.TapeGreen));
-            activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть во весь экран", MuseumUITheme.TapeOrange));
+            activeHints.Add(new MuseumUITheme.ControlHint("E", tv.IsPlaying ? "Пауза видео" : "Воспроизвести", MuseumUITheme.HudPastelMint));
+            activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть во весь экран", MuseumUITheme.HudPastelAmber));
             return "ТВ-ЭКРАН // " + headerName;
         }
 
@@ -363,22 +363,22 @@ public class Interactor : MonoBehaviour
                 {
                     string prev = RoomNavigation.PeekBackTarget(loader != null ? loader.CurrentRoomId : null);
                     string backName = !string.IsNullOrEmpty(prev) ? ResolveRoomTitle(prev) : "назад";
-                    activeHints.Add(new MuseumUITheme.ControlHint("E", "Вернуться: " + backName, MuseumUITheme.TapeGreen));
+                    activeHints.Add(new MuseumUITheme.ControlHint("E", "Вернуться: " + backName, MuseumUITheme.HudPastelMint));
                 }
                 else
                 {
                     string dest = !string.IsNullOrEmpty(d.label) ? d.label : ResolveRoomTitle(d.target);
-                    activeHints.Add(new MuseumUITheme.ControlHint("E", "Перейти: " + dest, MuseumUITheme.TapeGreen));
+                    activeHints.Add(new MuseumUITheme.ControlHint("E", "Перейти: " + dest, MuseumUITheme.HudPastelMint));
                 }
             }
             if (gal.HasCarousel)
             {
-                activeHints.Add(new MuseumUITheme.ControlHint("Q / ←", "Предыдущий слайд", MuseumUITheme.TapeBlue));
-                activeHints.Add(new MuseumUITheme.ControlHint("R / →", $"Следующий ({gal.CurrentSlideIndex + 1}/{gal.SlideCount})", MuseumUITheme.TapeBlue));
+                activeHints.Add(new MuseumUITheme.ControlHint("Q", "Предыдущий слайд", MuseumUITheme.HudPastelCyan));
+                activeHints.Add(new MuseumUITheme.ControlHint("R", $"Следующий ({gal.CurrentSlideIndex + 1}/{gal.SlideCount})", MuseumUITheme.HudPastelCyan));
             }
             if (gal.CanOpenFullscreen)
             {
-                activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть картину крупно", MuseumUITheme.TapeOrange));
+                activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть картину крупно", MuseumUITheme.HudPastelAmber));
             }
             string kindTag = gal.IsEasel ? "МОЛЬБЕРТ" : "КАРТИНА";
             return kindTag + " // " + headerName;
@@ -393,12 +393,12 @@ public class Interactor : MonoBehaviour
             {
                 string prev = RoomNavigation.PeekBackTarget(loader != null ? loader.CurrentRoomId : null);
                 string backName = !string.IsNullOrEmpty(prev) ? ResolveRoomTitle(prev) : "назад";
-                activeHints.Add(new MuseumUITheme.ControlHint("E", "Вернуться: " + backName, MuseumUITheme.TapeGreen));
+                activeHints.Add(new MuseumUITheme.ControlHint("E", "Вернуться: " + backName, MuseumUITheme.HudPastelMint));
             }
             else if (!string.IsNullOrEmpty(d.target))
             {
                 string dest = !string.IsNullOrEmpty(d.label) ? d.label : ResolveRoomTitle(d.target);
-                activeHints.Add(new MuseumUITheme.ControlHint("E", "Перейти: " + dest, MuseumUITheme.TapeGreen));
+                activeHints.Add(new MuseumUITheme.ControlHint("E", "Перейти: " + dest, MuseumUITheme.HudPastelMint));
             }
         }
 
@@ -406,12 +406,12 @@ public class Interactor : MonoBehaviour
         {
             string ft = (d.fType ?? "text").ToLowerInvariant();
             string fLbl = ft == "video" ? "Смотреть видео" : (ft == "image" ? "Открыть фото" : "Читать описание");
-            activeHints.Add(new MuseumUITheme.ControlHint("F", fLbl, MuseumUITheme.TapeOrange));
+            activeHints.Add(new MuseumUITheme.ControlHint("F", fLbl, MuseumUITheme.HudPastelAmber));
         }
 
         if (d.cEnabled)
         {
-            activeHints.Add(new MuseumUITheme.ControlHint("C", "Осмотреть в 3D", MuseumUITheme.TapeTeal));
+            activeHints.Add(new MuseumUITheme.ControlHint("C", "Осмотреть в 3D", MuseumUITheme.HudPastelCyan));
         }
 
         return headerName;
