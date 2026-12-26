@@ -512,7 +512,7 @@ public class MuseumAppUI : MonoBehaviour
                 : Session.EnsureMandatoryKeys(Array.Empty<string>());
 
             string[] granted = (myResp != null && myResp.ok && myResp.permission != null)
-                ? myResp.permission
+                ? myResp.permission.Where(k => !Session.IsDeprecatedRoomAdminKey(k)).ToArray()
                 : Array.Empty<string>();
             Session.SetPermissions(granted);
             moderGranted = new HashSet<string>(granted, StringComparer.OrdinalIgnoreCase);
@@ -616,7 +616,7 @@ public class MuseumAppUI : MonoBehaviour
         editedModerKeys.Clear();
         if (idx >= 0 && idx < adminModers.Length && adminModers[idx].permissions != null)
             foreach (string k in adminModers[idx].permissions)
-                if (!string.IsNullOrEmpty(k)) editedModerKeys.Add(k);
+                if (!string.IsNullOrEmpty(k) && !Session.IsDeprecatedRoomAdminKey(k)) editedModerKeys.Add(k);
     }
 
     bool ModerKeysDirty()

@@ -5,8 +5,8 @@ using System.Threading.Tasks;
 using UnityEngine;
 
 // Авторизация и права редактирования комнат на основе серверного аккаунта и ключей.
-// - admin: полный доступ ко всем комнатам, созданию и удалению комнат.
-// - moderator: доступ к редактированию только тех комнат, на которые выданы ключи на сервере (POST /getPermissions).
+// - admin: модератор с привилегиями управления ключами и создания/удаления/назначения стартовых комнат (+ полный доступ ко всем залам).
+// - moderator: редактирование только тех комнат, на которые администратор выдал ключи доступа (POST /getPermissions). Создавать и удалять комнаты не может.
 // - гость: только просмотр.
 public static class Session
 {
@@ -75,6 +75,7 @@ public static class Session
             {
                 if (string.IsNullOrWhiteSpace(raw)) continue;
                 string trimmed = raw.Trim();
+                if (IsDeprecatedRoomAdminKey(trimmed)) continue;
                 grantedKeys.Add(trimmed);
                 string norm = NormalizeKey(trimmed);
                 if (!string.IsNullOrEmpty(norm)) normalizedKeys.Add(norm);
@@ -134,38 +135,46 @@ public static class Session
         return normalizedKeys.Contains(norm) || HasWildcardKey();
     }
 
+    // Устаревшие ключи CREATE_ROOMS / DELETE_ROOMS: создание и удаление комнат —
+    // исключительная привилегия администратора, чтобы исключить конфликт прав.
+    public static bool IsDeprecatedRoomAdminKey(string rawKey)
+    {
+        if (string.IsNullOrWhiteSpace(rawKey)) return false;
+        string u = rawKey.Trim().ToUpperInvariant();
+        return u == "CREATE_ROOMS" || u == "DELETE_ROOMS" || u == "CREATE_ROOM" || u == "DELETE_ROOM";
+    }
+
     public static bool CanCreateRooms()
     {
-        return IsAdmin || HasKey("CREATE_ROOMS") || HasKey("create_room") || HasKey("rooms");
+        return IsAdmin;
     }
 
     public static bool CanDeleteRoom(string roomId, string roomTitle = null)
     {
-        return IsAdmin || HasKey("DELETE_ROOMS") || HasKey("delete_room");
+        return IsAdmin;
     }
 
     // Гарантирует наличие обязательных ключей (например EDIT_ROOM_HALL для Главного холла),
-    // даже если на сервере в таблице keys их ещё не добавили. Дубликаты исключаются.
+    // даже если на сервере в таблице keys их ещё не добавили.
+    // Дубликаты и устаревшие ключи CREATE_ROOMS / DELETE_ROOMS исключаются.
     public static string[] EnsureMandatoryKeys(string[] serverKeys)
     {
         List<string> list = new List<string>();
         if (serverKeys != null)
         {
             foreach (string k in serverKeys)
-                if (!string.IsNullOrWhiteSpace(k) && !ContainsKeyIgnoreCase(list, k))
-                    list.Add(k.Trim());
+            {
+                if (string.IsNullOrWhiteSpace(k)) continue;
+                string trimmed = k.Trim();
+                if (IsDeprecatedRoomAdminKey(trimmed)) continue;
+                if (!ContainsKeyIgnoreCase(list, trimmed))
+                    list.Add(trimmed);
+            }
         }
 
         if (!ContainsKeyIgnoreCase(list, "EDIT_ROOM_HALL"))
         {
-            // Вставляем сразу после CREATE_ROOMS / DELETE_ROOMS — первым среди залов
-            int insertAt = 0;
-            for (int i = 0; i < list.Count; i++)
-            {
-                string u = list[i].ToUpperInvariant();
-                if (u == "CREATE_ROOMS" || u == "DELETE_ROOMS") insertAt = i + 1;
-            }
-            list.Insert(insertAt, "EDIT_ROOM_HALL");
+            list.Insert(0, "EDIT_ROOM_HALL");
         }
 
         return list.ToArray();
@@ -186,8 +195,6 @@ public static class Session
         string upper = rawKey.Trim().ToUpperInvariant();
         switch (upper)
         {
-            case "CREATE_ROOMS": return "Создание комнат";
-            case "DELETE_ROOMS": return "Удаление комнат";
             case "EDIT_ROOM_IVITSH": return "Редактирование: ИВИТШ";
             case "EDIT_ROOM_IFMEN": return "Редактирование: ИФМЕН";
             case "EDIT_ROOM_UIN":

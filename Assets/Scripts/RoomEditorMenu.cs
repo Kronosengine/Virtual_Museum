@@ -516,7 +516,7 @@ public partial class RoomEditor
         if (uploadingRoom) return;
         if (!Session.CanCreateRooms())
         {
-            menuMessage = "Загрузка комнат доступна администратору или модератору с ключом CREATE_ROOMS.";
+            menuMessage = "Загрузка комнат доступна только администратору.";
             return;
         }
 
@@ -618,7 +618,7 @@ public partial class RoomEditor
     {
         if (!Session.CanCreateRooms())
         {
-            menuMessage = "Создание новых комнат доступно администратору или модератору с ключом CREATE_ROOMS.";
+            menuMessage = "Создание новых комнат доступно только администратору.";
             return;
         }
 
@@ -1078,7 +1078,7 @@ public partial class RoomEditor
         GUILayout.EndHorizontal();
         if (!Session.CanCreateRooms())
         {
-            GUILayout.Label("Создание новых комнат доступно администратору или модератору с ключом CREATE_ROOMS.", smallStyle);
+            GUILayout.Label("Создание и удаление комнат доступно только администратору. Вы можете переходить в залы и редактировать те, на которые у вас есть ключ.", smallStyle);
         }
         else if (creatingParametricRoom)
         {
@@ -1184,16 +1184,16 @@ public partial class RoomEditor
                 GUI.enabled = !isStart;
                 if (GUILayout.Button(isStart ? "★ Стартовая" : "★ Сделать стартовой", isStart ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(32f)))
                     Defer(() => SetStartRoomNow(room.id, room.title));
-            }
 
-            GUI.enabled = Session.CanDeleteRoom(room.id, room.title) && !here && !isStart;
-            bool confirming = confirmDeleteId == room.id;
-            if (GUILayout.Button(confirming ? "Точно?" : "Удалить", confirming ? MuseumUITheme.ButtonDanger : buttonStyle, GUILayout.Height(32f)))
-                Defer(() =>
-                {
-                    if (confirmDeleteId == room.id) DeleteRoomNow(room.id);
-                    else { confirmDeleteId = room.id; menuMessage = "Нажмите «Точно?», чтобы удалить комнату " + room.title + "."; }
-                });
+                GUI.enabled = Session.CanDeleteRoom(room.id, room.title) && !here && !isStart;
+                bool confirming = confirmDeleteId == room.id;
+                if (GUILayout.Button(confirming ? "Точно?" : "Удалить", confirming ? MuseumUITheme.ButtonDanger : buttonStyle, GUILayout.Height(32f)))
+                    Defer(() =>
+                    {
+                        if (confirmDeleteId == room.id) DeleteRoomNow(room.id);
+                        else { confirmDeleteId = room.id; menuMessage = "Нажмите «Точно?», чтобы удалить комнату " + room.title + "."; }
+                    });
+            }
             GUI.enabled = true;
 
             GUILayout.EndHorizontal();

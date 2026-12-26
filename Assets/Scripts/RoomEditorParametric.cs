@@ -57,7 +57,7 @@ public partial class RoomEditor
     {
         if (!Session.CanCreateRooms())
         {
-            menuMessage = "Создание новых комнат доступно администратору или модератору с ключом CREATE_ROOMS.";
+            menuMessage = "Создание новых комнат доступно только администратору.";
             return;
         }
         if (dirty) { menuMessage = "Сначала сохраните текущую комнату (Ctrl+S) или отмените правки (F5)."; return; }
