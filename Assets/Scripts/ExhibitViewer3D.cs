@@ -68,34 +68,37 @@ public class ExhibitViewer3D : MonoBehaviour
         studioCam = camGo.AddComponent<Camera>();
         studioCam.enabled = false;
         studioCam.clearFlags = CameraClearFlags.SolidColor;
-        studioCam.backgroundColor = new Color(0.795f, 0.768f, 0.722f, 1f); // мягкий тёплый известняк (без пересвета!)
+        studioCam.backgroundColor = new Color(0.845f, 0.858f, 0.878f, 1f); // чистый светлый галерейный камень (нейтральный фон делает цвета экспонатов сочными!)
         studioCam.cullingMask = 1 << StudioLayer;
         studioCam.fieldOfView = 30f;
         studioCam.nearClipPlane = 0.05f;
         studioCam.farClipPlane = 80f;
-        studioCam.allowHDR = false;                                        // убирает линейный пересвет пола в чистый белый!
+        studioCam.allowHDR = true;
 
-        // 1. ГЛАВНОЕ ТЁПЛОЕ СОЛНЦЕ СПРАВА-СВЕРХУ С ВЫРАЗИТЕЛЬНОЙ МЯГКОЙ ТЕНЬЮ НА ПОДИУМ И ПОЛ
-        Light keySun = MakeStudioLight("StudioSunRight", Quaternion.Euler(34f, -58f, 0f), new Color(1.00f, 0.92f, 0.78f), 1.18f);
+        // ACES Filmic тонмаппер прямо на студийной камере: глубокие сочные цвета, бархатные тени, НОЛЬ пересвета и выцветшести!
+        MuseumCameraTone tone = camGo.AddComponent<MuseumCameraTone>();
+        tone.exposure = 1.04f;
+        tone.glowStrength = 0.03f;
+        tone.glowThreshold = 1.55f;
+
+        // 1. ГЛАВНОЕ ТЁПЛОЕ СОЛНЦЕ СПРАВА-СВЕРХУ С ЧИСТОЙ МЯГКОЙ ТЕНЬЮ
+        Light keySun = MakeStudioLight("StudioSunRight", Quaternion.Euler(34f, -56f, 0f), new Color(1.00f, 0.94f, 0.84f), 1.55f);
         keySun.shadows = LightShadows.Soft;
-        keySun.shadowStrength = 0.68f;
+        keySun.shadowStrength = 0.62f;
         keySun.shadowBias = 0.015f;
         keySun.shadowNormalBias = 0.12f;
         keySun.shadowResolution = LightShadowResolution.VeryHigh;
 
-        // 2. Деликатный прохладный заполняющий свет слева (даёт объём без выжигания теней)
-        MakeStudioLight("StudioSkyFillLeft", Quaternion.Euler(24f, 122f, 0f), new Color(0.76f, 0.85f, 0.98f), 0.28f);
+        // 2. Лёгкий прохладный sky-fill слева (сохраняет контраст и глубину)
+        MakeStudioLight("StudioSkyFillLeft", Quaternion.Euler(24f, 122f, 0f), new Color(0.74f, 0.84f, 1.00f), 0.34f);
 
-        // 3. Мягкий золотистый контровой рим-свет сзади-справа для контура экспоната
-        MakeStudioLight("StudioWarmRim", Quaternion.Euler(14f, -148f, 0f), new Color(1.00f, 0.84f, 0.60f), 0.36f);
+        // 3. Тёплый контровой рим-свет сзади-справа для выразительного ребра
+        MakeStudioLight("StudioWarmRim", Quaternion.Euler(16f, -150f, 0f), new Color(1.00f, 0.87f, 0.68f), 0.48f);
 
-        // 4. Светлая галерейная студия: матовый каменный пол-тенеприёмник + подиум (откалиброваны без пересвета!)
+        // 4. Светлая архитектурная студия (нейтральный светло-серый пол + мраморный подиум без мутной дымки!)
         BuildGalleryStage();
 
-        // 5. Тонкие диагональные солнечные лучи справа сверху
-        BuildSunbeamShafts();
-
-        // 6. Студийный ReflectionProbe (мягкие тёплые отражения для золота и дерева)
+        // 5. Студийный ReflectionProbe
         GameObject probeGo = new GameObject("StudioProbe");
         probeGo.transform.SetParent(studioRoot, false);
         probeGo.transform.localPosition = new Vector3(0f, 0.4f, 0f);
@@ -105,10 +108,10 @@ public class ExhibitViewer3D : MonoBehaviour
         studioProbe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
         studioProbe.cullingMask = 1 << StudioLayer;
         studioProbe.clearFlags = ReflectionProbeClearFlags.SolidColor;
-        studioProbe.backgroundColor = new Color(0.80f, 0.77f, 0.72f, 1f);
+        studioProbe.backgroundColor = new Color(0.86f, 0.88f, 0.90f, 1f);
         studioProbe.size = new Vector3(14f, 14f, 14f);
         studioProbe.resolution = 128;
-        studioProbe.intensity = 0.85f;
+        studioProbe.intensity = 1.0f;
         studioProbe.boxProjection = false;
     }
 
@@ -119,23 +122,23 @@ public class ExhibitViewer3D : MonoBehaviour
         stageGo.transform.localPosition = new Vector3(0f, -1.05f, 0f);
         studioFloorRoot = stageGo.transform;
 
-        // Широкий матовый каменный пол (альбедо 0.56 — идеально держит мягкую тень без белого пересвета!)
+        // Нейтральный светло-каменный пол (под ACES даёт чистый светлый галерейный пол, на котором цвета экспонатов сочные!)
         GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         floor.name = "StudioFloor";
         DestroyImmediate(floor.GetComponent<Collider>());
         floor.transform.SetParent(stageGo.transform, false);
         floor.transform.localPosition = new Vector3(0f, -0.05f, 0f);
-        floor.transform.localScale = new Vector3(36f, 0.05f, 36f);
+        floor.transform.localScale = new Vector3(44f, 0.05f, 44f);
         Renderer floorR = floor.GetComponent<Renderer>();
         Material floorMat = new Material(Shader.Find("Standard"));
-        floorMat.color = new Color(0.61f, 0.585f, 0.545f, 1f);
+        floorMat.color = new Color(0.68f, 0.70f, 0.73f, 1f);
         floorMat.SetFloat("_Metallic", 0.02f);
-        floorMat.SetFloat("_Glossiness", 0.14f);
+        floorMat.SetFloat("_Glossiness", 0.22f);
         floorR.sharedMaterial = floorMat;
         floorR.shadowCastingMode = ShadowCastingMode.Off;
         floorR.receiveShadows = true;
 
-        // Минималистичный круглый выставочный подиум прямо под экспонатом (светлее пола на тон)
+        // Чистый светлый мраморный выставочный подиум прямо под экспонатом
         GameObject plinth = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         plinth.name = "GalleryPlinth";
         DestroyImmediate(plinth.GetComponent<Collider>());
@@ -144,37 +147,19 @@ public class ExhibitViewer3D : MonoBehaviour
         plinth.transform.localScale = new Vector3(2.55f, 0.018f, 2.55f);
         Renderer plinthR = plinth.GetComponent<Renderer>();
         Material plinthMat = new Material(Shader.Find("Standard"));
-        plinthMat.color = new Color(0.71f, 0.685f, 0.642f, 1f);
-        plinthMat.SetFloat("_Metallic", 0.04f);
-        plinthMat.SetFloat("_Glossiness", 0.25f);
+        plinthMat.color = new Color(0.82f, 0.83f, 0.85f, 1f);
+        plinthMat.SetFloat("_Metallic", 0.05f);
+        plinthMat.SetFloat("_Glossiness", 0.35f);
         plinthR.sharedMaterial = plinthMat;
         plinthR.shadowCastingMode = ShadowCastingMode.Off;
         plinthR.receiveShadows = true;
 
         // Тонкая градусная окружность по краю подиума
         Material lineMat = new Material(Shader.Find("Sprites/Default"));
-        AddRingLine(stageGo.transform, "OuterRing", 1.38f, 72, new Color(0.18f, 0.19f, 0.22f, 0.25f), 0.008f, lineMat);
-        AddRingLine(stageGo.transform, "AccentRing", 1.31f, 72, new Color(0.78f, 0.50f, 0.20f, 0.35f), 0.005f, lineMat);
-
-        // Тёплое световое пятно от окна справа на фоне
-        sunRayTex = BuildSoftSunBeamTexture(128, 128);
-        GameObject sunGlow = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        sunGlow.name = "RightSunWindowGlow";
-        DestroyImmediate(sunGlow.GetComponent<Collider>());
-        sunGlow.transform.SetParent(studioRoot, false);
-        sunGlow.transform.localPosition = new Vector3(5.8f, 3.4f, 6.2f);
-        sunGlow.transform.localScale = new Vector3(11f, 11f, 1f);
-        sunGlow.transform.LookAt(studioRoot.position + new Vector3(-2f, -0.5f, -4f));
-        Renderer glowR = sunGlow.GetComponent<Renderer>();
-        Material glowMat = new Material(Shader.Find("Sprites/Default"));
-        glowMat.mainTexture = sunRayTex;
-        glowMat.color = new Color(1.00f, 0.90f, 0.72f, 0.30f);
-        glowR.sharedMaterial = glowMat;
-        glowR.shadowCastingMode = ShadowCastingMode.Off;
-        glowR.receiveShadows = false;
+        AddRingLine(stageGo.transform, "OuterRing", 1.38f, 72, new Color(0.15f, 0.17f, 0.22f, 0.24f), 0.008f, lineMat);
+        AddRingLine(stageGo.transform, "AccentRing", 1.31f, 72, new Color(0.84f, 0.48f, 0.18f, 0.36f), 0.005f, lineMat);
 
         SetLayerRecursive(stageGo.transform, StudioLayer);
-        SetLayerRecursive(sunGlow.transform, StudioLayer);
     }
 
     void BuildSunbeamShafts()
@@ -472,9 +457,9 @@ public class ExhibitViewer3D : MonoBehaviour
             Texture prevReflTex = RenderSettings.customReflectionTexture;
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.32f, 0.34f, 0.38f);
-            RenderSettings.ambientEquatorColor = new Color(0.26f, 0.24f, 0.21f);
-            RenderSettings.ambientGroundColor = new Color(0.18f, 0.16f, 0.14f);
+            RenderSettings.ambientSkyColor = new Color(0.24f, 0.27f, 0.32f);
+            RenderSettings.ambientEquatorColor = new Color(0.18f, 0.19f, 0.21f);
+            RenderSettings.ambientGroundColor = new Color(0.12f, 0.12f, 0.13f);
             if (studioProbe != null && studioProbe.texture != null)
             {
                 RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
