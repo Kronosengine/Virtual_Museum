@@ -349,7 +349,7 @@ public class Interactor : MonoBehaviour
         if (tv != null)
         {
             activeHints.Add(new MuseumUITheme.ControlHint("E", tv.IsPlaying ? "Пауза видео" : "Воспроизвести", MuseumUITheme.HudPastelMint));
-            activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть во весь экран", MuseumUITheme.HudPastelLavender));
+            activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть во весь экран", MuseumUITheme.HudPastelCoral));
             return "ТВ-ЭКРАН // " + headerName;
         }
 
@@ -378,7 +378,7 @@ public class Interactor : MonoBehaviour
             }
             if (gal.CanOpenFullscreen)
             {
-                activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть картину крупно", MuseumUITheme.HudPastelLavender));
+                activeHints.Add(new MuseumUITheme.ControlHint("F", "Открыть картину крупно", MuseumUITheme.HudPastelCoral));
             }
             string kindTag = gal.IsEasel ? "МОЛЬБЕРТ" : "КАРТИНА";
             return kindTag + " // " + headerName;
@@ -406,7 +406,7 @@ public class Interactor : MonoBehaviour
         {
             string ft = (d.fType ?? "text").ToLowerInvariant();
             string fLbl = ft == "video" ? "Смотреть видео" : (ft == "image" ? "Открыть фото" : "Читать описание");
-            activeHints.Add(new MuseumUITheme.ControlHint("F", fLbl, MuseumUITheme.HudPastelLavender));
+            activeHints.Add(new MuseumUITheme.ControlHint("F", fLbl, MuseumUITheme.HudPastelCoral));
         }
 
         if (d.cEnabled)

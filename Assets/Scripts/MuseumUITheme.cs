@@ -165,7 +165,7 @@ public static class MuseumUITheme
 
         paperGrainTileTex = BuildPaperGrainTile(128, 128);
         topBarTex = BuildFlatTexture(new Color(0.958f, 0.950f, 0.928f, 0.92f));
-        keycapOutlineTex = BuildKeycapOutlineTex(96, 96, 36, 7.2f);
+        keycapOutlineTex = BuildKeycapOutlineTex(96, 96, 44, 7.2f);
         circleOutlineTex = BuildCircleOutlineTex(96, 7.2f);
         vectorKeyIcons.Clear();
         foreach (string k in new[] { "E", "F", "C", "R", "Q" })
@@ -543,7 +543,7 @@ public static class MuseumUITheme
             if (k.Length > 1)
             {
                 hudKeyStyle.fontSize = 11;
-                float kw = Mathf.Max(46f, hudKeyStyle.CalcSize(new GUIContent(k)).x + 18f);
+                float kw = Mathf.Max(56f, hudKeyStyle.CalcSize(new GUIContent(k)).x + 28f);
                 if (kw > maxKeyW) maxKeyW = kw;
             }
         }
@@ -555,9 +555,9 @@ public static class MuseumUITheme
         float rightX = screenW - marginR;
 
         bool drawShadow = !onLightBackground;
-        Color shadowCol = new Color(0.02f, 0.03f, 0.05f, 0.72f);
+        Color shadowCol = new Color(0.02f, 0.03f, 0.05f, 0.45f);
 
-        // Заголовок объекта сверху справа + тонкая полоска
+        // Заголовок объекта сверху справа + тонкая полоска (полупрозрачный HUD!)
         if (!string.IsNullOrEmpty(headerTag))
         {
             string tagUp = headerTag.ToUpperInvariant();
@@ -565,14 +565,14 @@ public static class MuseumUITheme
             Rect tagR = new Rect(rightX - tagW, startY, tagW, 19f);
 
             Color hdrCol = onLightBackground
-                ? new Color(0.22f, 0.24f, 0.28f, 0.72f)
-                : new Color(0.95f, 0.93f, 0.88f, 0.78f);
+                ? new Color(0.22f, 0.24f, 0.28f, 0.56f)
+                : new Color(0.95f, 0.93f, 0.88f, 0.62f);
             DrawCleanHudLabel(tagR, tagUp, hudHeaderStyle, hdrCol, drawShadow, shadowCol);
 
             float lineW = Mathf.Min(tagW, 190f);
             GUI.color = onLightBackground
-                ? new Color(0.20f, 0.22f, 0.26f, 0.28f)
-                : new Color(0.95f, 0.92f, 0.86f, 0.34f);
+                ? new Color(0.20f, 0.22f, 0.26f, 0.20f)
+                : new Color(0.95f, 0.92f, 0.86f, 0.24f);
             GUI.DrawTexture(new Rect(rightX - lineW, startY + 21f, lineW, 1.5f), white);
             GUI.color = Color.white;
             startY += headerH;
@@ -589,28 +589,32 @@ public static class MuseumUITheme
             bool isSingleChar = keyText.Length <= 1;
             hudKeyStyle.fontSize = isSingleChar ? 14 : 11;
 
-            float keyW = isSingleChar ? keySize : Mathf.Max(46f, hudKeyStyle.CalcSize(new GUIContent(keyText)).x + 18f);
+            float keyW = isSingleChar ? keySize : Mathf.Max(56f, hudKeyStyle.CalcSize(new GUIContent(keyText)).x + 28f);
+            float keyH = isSingleChar ? keySize : 28f;
+            float keyY = y + (keySize - keyH) * 0.5f;
             string actText = (h.Label ?? "").ToUpperInvariant();
             float actW = Mathf.Clamp(hudActionStyle.CalcSize(new GUIContent(actText)).x + 10f, 70f, 380f);
 
             float keyBoxX = rightX - maxKeyW + (maxKeyW - keyW) * 0.5f;
-            Rect keyR = new Rect(Mathf.Round(keyBoxX), Mathf.Round(y), Mathf.Round(keyW), keySize);
+            Rect keyR = new Rect(Mathf.Round(keyBoxX), Mathf.Round(keyY), Mathf.Round(keyW), Mathf.Round(keyH));
             Rect actR = new Rect(Mathf.Round(rightX - maxKeyW - 14f - actW), Mathf.Round(y), Mathf.Round(actW), keySize);
             Rect hitR = new Rect(actR.x, y, rightX - actR.x, keySize);
 
             bool hover = clickable && hitR.Contains(Event.current.mousePosition);
             Color c = h.Accent;
-            Color ink = new Color(c.r, c.g, c.b, hover ? 1.0f : Mathf.Clamp01(c.a * 0.94f));
+            // Воздушная полупрозрачность HUD (~0.68 в покое, ~0.96 при наведении мышкой)
+            float hudAlpha = hover ? 0.96f : 0.68f;
+            Color ink = new Color(c.r, c.g, c.b, hudAlpha);
 
-            // Жирный парящий текст действия (без коробки)
+            // Жирный парящий полупрозрачный текст действия (без коробки)
             DrawCleanHudLabel(actR, actText, hudActionStyle, ink, drawShadow, shadowCol);
 
-            // Векторная SDF-иконка клавиши (0.00px идеальная центровка буквы и жирная обводка!)
+            // Векторная SDF-иконка клавиши или идеальная капсула (stadium pill)
             if (hasVectorIcon)
             {
                 if (drawShadow)
                 {
-                    GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.62f);
+                    GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.42f);
                     GUI.DrawTexture(new Rect(keyR.x + 1.5f, keyR.y + 1.5f, keyR.width, keyR.height), vecIcon, ScaleMode.StretchToFill);
                 }
                 GUI.color = ink;
@@ -622,13 +626,13 @@ public static class MuseumUITheme
                 if (drawShadow)
                 {
                     Rect shR = new Rect(keyR.x + 1.5f, keyR.y + 1.5f, keyR.width, keyR.height);
-                    GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.55f);
+                    GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.38f);
                     if (isSingleChar) GUI.DrawTexture(shR, circleOutlineTex, ScaleMode.StretchToFill);
-                    else DrawSlicedOutline(shR, keycapOutlineTex, 15f);
+                    else DrawCapsuleOutline(shR, keycapOutlineTex);
                 }
                 GUI.color = ink;
                 if (isSingleChar) GUI.DrawTexture(keyR, circleOutlineTex, ScaleMode.StretchToFill);
-                else DrawSlicedOutline(keyR, keycapOutlineTex, 15f);
+                else DrawCapsuleOutline(keyR, keycapOutlineTex);
                 GUI.color = Color.white;
 
                 DrawCleanHudLabel(keyR, keyText, hudKeyStyle, ink, drawShadow, shadowCol);
@@ -769,7 +773,23 @@ public static class MuseumUITheme
         return tex;
     }
 
-    // 9-slice отрисовка скруглённого контура клавиши (не мылится и не растягивается ни на [E], ни на [SPACE])
+    // 3-slice по горизонтали для идеально ровной капсулы (левое полукольцо + ровная середина + правое полукольцо)
+    static void DrawCapsuleOutline(Rect r, Texture2D tex)
+    {
+        if (tex == null) return;
+        float capW = Mathf.Min(r.height * 0.5f, r.width * 0.45f);
+        float midW = Mathf.Max(0f, r.width - capW * 2f);
+
+        // Левая полукруглая дуга (UV x: 0..0.48)
+        GUI.DrawTextureWithTexCoords(new Rect(r.x, r.y, capW, r.height), tex, new Rect(0f, 0f, 0.48f, 1f));
+        // Правая полукруглая дуга (UV x: 0.52..1.0)
+        GUI.DrawTextureWithTexCoords(new Rect(r.xMax - capW, r.y, capW, r.height), tex, new Rect(0.52f, 0f, 0.48f, 1f));
+        // Прямой верхний и нижний штрих посередине (UV x: 0.48..0.52)
+        if (midW > 0.5f)
+            GUI.DrawTextureWithTexCoords(new Rect(r.x + capW, r.y, midW, r.height), tex, new Rect(0.48f, 0f, 0.04f, 1f));
+    }
+
+    // 9-slice отрисовка скруглённого контура клавиши (не мылится и не растягивается)
     static void DrawSlicedOutline(Rect r, Texture2D tex, float cornerPx)
     {
         if (tex == null) return;
