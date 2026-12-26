@@ -16,6 +16,20 @@ public static class RoomNavigation
 
     public static IReadOnlyList<string> RouteStack => routeStack;
 
+    // Глубина вложенности от стартового зала (0 = старт, 1 = 1 переход, 2+ = 2 и более комнат вглубь)
+    public static int Depth => Mathf.Max(0, routeStack.Count - 1);
+
+    // Прямой возврат к любой ранее посещённой комнате в последовательности маршрута (обрезает хвост)
+    public static string JumpToIndex(int index)
+    {
+        if (index < 0 || index >= routeStack.Count) return null;
+        string target = routeStack[index];
+        int removeStart = index + 1;
+        if (removeStart < routeStack.Count)
+            routeStack.RemoveRange(removeStart, routeStack.Count - removeStart);
+        return target;
+    }
+
     public static void ResetToRoom(string roomId)
     {
         routeStack.Clear();

@@ -168,7 +168,7 @@ public static class MuseumUITheme
         keycapOutlineTex = BuildKeycapOutlineTex(96, 96, 44, 7.2f);
         circleOutlineTex = BuildCircleOutlineTex(96, 7.2f);
         vectorKeyIcons.Clear();
-        foreach (string k in new[] { "E", "F", "C", "R", "Q" })
+        foreach (string k in new[] { "E", "F", "C", "R", "Q", "H" })
             vectorKeyIcons[k] = BuildVectorKeyCircleIcon(k, 96);
 
         // Плоские минималистичные светлые кнопки с тончайшей 1px рамкой (никакого объёма!)
@@ -638,6 +638,130 @@ public static class MuseumUITheme
         return clicked;
     }
 
+    // Зеркальный минималистичный полупрозрачный HUD слева снизу (иконка клавиши слева, жирный текст справа)
+    public static int DrawBottomLeftControls(float screenW, float screenH, string header, List<ControlHint> hints, bool onLightBackground = false, bool clickable = false)
+    {
+        EnsureInitialized();
+        if (hints == null || hints.Count == 0) return -1;
+
+        Texture2D white = Texture2D.whiteTexture;
+        const float marginX = 24f;
+        const float marginY = 22f;
+        const float rowGap = 10f;
+        const float keySize = 32f;
+        const float headerH = 26f;
+
+        float totalH = hints.Count * keySize + Mathf.Max(0, hints.Count - 1) * rowGap + (string.IsNullOrEmpty(header) ? 0f : headerH);
+        float startY = screenH - marginY - totalH;
+        float leftX = marginX;
+
+        bool drawShadow = !onLightBackground;
+        Color shadowCol = new Color(0.03f, 0.04f, 0.06f, 0.56f);
+
+        TextAnchor prevHdrAlign = hudHeaderStyle.alignment;
+        TextAnchor prevActAlign = hudActionStyle.alignment;
+        hudHeaderStyle.alignment = TextAnchor.MiddleLeft;
+        hudActionStyle.alignment = TextAnchor.MiddleLeft;
+
+        float maxKeyW = keySize;
+        for (int i = 0; i < hints.Count; i++)
+        {
+            string k = (hints[i].Key ?? "").ToUpperInvariant();
+            if (k.Length > 1)
+            {
+                hudKeyStyle.fontSize = 11;
+                maxKeyW = Mathf.Max(maxKeyW, Mathf.Max(56f, hudKeyStyle.CalcSize(new GUIContent(k)).x + 28f));
+            }
+        }
+
+        if (!string.IsNullOrEmpty(header))
+        {
+            string tagUp = header.ToUpperInvariant();
+            float tagW = Mathf.Clamp(hudHeaderStyle.CalcSize(new GUIContent(tagUp)).x + 10f, 120f, 360f);
+            Rect tagR = new Rect(leftX, startY, tagW, 19f);
+
+            Color hdrCol = onLightBackground
+                ? new Color(0.22f, 0.24f, 0.28f, 0.56f)
+                : new Color(0.95f, 0.93f, 0.88f, 0.62f);
+            DrawCleanHudLabel(tagR, tagUp, hudHeaderStyle, hdrCol, drawShadow, shadowCol);
+
+            float lineW = Mathf.Min(tagW, 190f);
+            GUI.color = onLightBackground
+                ? new Color(0.20f, 0.22f, 0.26f, 0.20f)
+                : new Color(0.95f, 0.92f, 0.86f, 0.24f);
+            GUI.DrawTexture(new Rect(leftX, startY + 21f, lineW, 1.5f), white);
+            GUI.color = Color.white;
+            startY += headerH;
+        }
+
+        int clicked = -1;
+        for (int i = 0; i < hints.Count; i++)
+        {
+            ControlHint h = hints[i];
+            float y = startY + i * (keySize + rowGap);
+
+            string keyText = (h.Key ?? "").ToUpperInvariant();
+            bool hasVectorIcon = vectorKeyIcons.TryGetValue(keyText, out Texture2D vecIcon) && vecIcon != null;
+            bool isSingleChar = keyText.Length <= 1;
+            hudKeyStyle.fontSize = isSingleChar ? 14 : 11;
+
+            float keyW = isSingleChar ? keySize : Mathf.Max(56f, hudKeyStyle.CalcSize(new GUIContent(keyText)).x + 28f);
+            float keyH = isSingleChar ? keySize : 28f;
+            float keyY = y + (keySize - keyH) * 0.5f;
+            string actText = (h.Label ?? "").ToUpperInvariant();
+            float actW = Mathf.Clamp(hudActionStyle.CalcSize(new GUIContent(actText)).x + 10f, 70f, 380f);
+
+            float keyBoxX = leftX + (maxKeyW - keyW) * 0.5f;
+            Rect keyR = new Rect(Mathf.Round(keyBoxX), Mathf.Round(keyY), Mathf.Round(keyW), Mathf.Round(keyH));
+            Rect actR = new Rect(Mathf.Round(leftX + maxKeyW + 14f), Mathf.Round(y), Mathf.Round(actW), keySize);
+            Rect hitR = new Rect(leftX, y, actR.xMax - leftX, keySize);
+
+            bool hover = clickable && hitR.Contains(Event.current.mousePosition);
+            Color c = h.Accent;
+            float hudAlpha = hover ? 0.96f : 0.68f;
+            Color ink = new Color(c.r, c.g, c.b, hudAlpha);
+
+            if (hasVectorIcon)
+            {
+                if (drawShadow)
+                {
+                    GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.42f);
+                    GUI.DrawTexture(new Rect(keyR.x + 1.5f, keyR.y + 1.5f, keyR.width, keyR.height), vecIcon, ScaleMode.StretchToFill);
+                }
+                GUI.color = ink;
+                GUI.DrawTexture(keyR, vecIcon, ScaleMode.StretchToFill);
+                GUI.color = Color.white;
+            }
+            else
+            {
+                if (drawShadow)
+                {
+                    Rect shR = new Rect(keyR.x + 1.5f, keyR.y + 1.5f, keyR.width, keyR.height);
+                    GUI.color = new Color(shadowCol.r, shadowCol.g, shadowCol.b, 0.38f);
+                    if (isSingleChar) GUI.DrawTexture(shR, circleOutlineTex, ScaleMode.StretchToFill);
+                    else DrawCapsuleOutline(shR, keycapOutlineTex);
+                }
+                GUI.color = ink;
+                if (isSingleChar) GUI.DrawTexture(keyR, circleOutlineTex, ScaleMode.StretchToFill);
+                else DrawCapsuleOutline(keyR, keycapOutlineTex);
+                GUI.color = Color.white;
+
+                DrawCleanHudLabel(keyR, keyText, hudKeyStyle, ink, drawShadow, shadowCol);
+            }
+
+            DrawCleanHudLabel(actR, actText, hudActionStyle, ink, drawShadow, shadowCol);
+
+            if (clickable && GUI.Button(hitR, GUIContent.none, GUIStyle.none))
+                clicked = i;
+        }
+
+        hudHeaderStyle.alignment = prevHdrAlign;
+        hudActionStyle.alignment = prevActAlign;
+        hudKeyStyle.fontSize = 12;
+        GUI.color = Color.white;
+        return clicked;
+    }
+
     // ---------- SDF-генератор жирных векторных иконок клавиш (E, F, C, R, Q) с математически идеальной центровкой ----------
 
     static float SdfSegment(Vector2 p, Vector2 a, Vector2 b)
@@ -711,6 +835,11 @@ public static class MuseumUITheme
                     case "Q":
                         dGlyph = Mathf.Min(dGlyph, Mathf.Abs((p - new Vector2(0.0f, 0.03f)).magnitude - 0.31f));
                         dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(0.08f, -0.09f), new Vector2(0.28f, -0.33f)));
+                        break;
+                    case "H":
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f, -0.33f), new Vector2(-0.21f, 0.33f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2( 0.21f, -0.33f), new Vector2( 0.21f, 0.33f)));
+                        dGlyph = Mathf.Min(dGlyph, SdfSegment(p, new Vector2(-0.21f,  0.00f), new Vector2( 0.21f, 0.00f)));
                         break;
                 }
                 dGlyph -= glyphHalf;

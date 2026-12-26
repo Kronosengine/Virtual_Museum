@@ -23,9 +23,10 @@ public class Interactor : MonoBehaviour
     private RoomObject looked;       // объект, на который смотрим
     private RoomObject opened;       // объект, чью текстовую панель сейчас читаем
     public static bool IsReadingPanelOpen { get; private set; }
+    public static bool IsRouteMenuOpen { get; private set; }
     public static int LastClosedAtFrame { get; private set; } = -1;
 
-    public static bool IsAnyOverlayOpen => IsReadingPanelOpen || ExhibitViewer3D.IsOpen || MediaViewerUI.IsOpen;
+    public static bool IsAnyOverlayOpen => IsReadingPanelOpen || IsRouteMenuOpen || ExhibitViewer3D.IsOpen || MediaViewerUI.IsOpen;
     public static int AnyLastClosedAtFrame => Mathf.Max(LastClosedAtFrame, Mathf.Max(ExhibitViewer3D.LastClosedAtFrame, MediaViewerUI.LastClosedAtFrame));
 
     private bool busy;
@@ -36,12 +37,15 @@ public class Interactor : MonoBehaviour
     private float scroll;
     private float maxScroll;
     private int infoOpenedAtFrame = -1;
+    private int routeOpenedAtFrame = -1;
+    private Vector2 routeScroll;
     private int enableMovementAtFrame;
     private bool relockCursorAfterClose;
     private readonly Dictionary<string, string> textCache = new Dictionary<string, string>();
     private readonly List<MuseumUITheme.ControlHint> activeHints = new List<MuseumUITheme.ControlHint>(6);
+    private readonly List<MuseumUITheme.ControlHint> leftRouteHints = new List<MuseumUITheme.ControlHint>(1);
 
-    private GUIStyle titleStyle, textStyle, hintStyle;
+    private GUIStyle titleStyle, textStyle, hintStyle, routeRowStyle, routeRowBoldStyle, routeNumStyle;
 
     void Start()
     {
@@ -77,12 +81,27 @@ public class Interactor : MonoBehaviour
             return;
         }
 
+        // Окно истории маршрута (H / Esc закрывает)
+        if (IsRouteMenuOpen)
+        {
+            if (Time.frameCount > routeOpenedAtFrame && (Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.Escape)))
+                CloseRouteMenu(true);
+            return;
+        }
+
         looked = null;
 
         if (busy || ServerLoadingUI.IsFullCoverActive || RoomEditor.Active
             || MuseumAppUI.BlocksGameplayInput || ExhibitViewer3D.IsOpen || MediaViewerUI.IsOpen
             || Cursor.lockState != CursorLockMode.Locked)
             return;
+
+        // Быстрый возврат по истории маршрута (кнопка H), когда перешли на 2 и более комнат вглубь
+        if (RoomNavigation.Depth >= 2 && Input.GetKeyDown(KeyCode.H))
+        {
+            OpenRouteMenu();
+            return;
+        }
 
         if (Physics.Raycast(cam.position, cam.forward, out RaycastHit hit, MaxRayLength, ~0, QueryTriggerInteraction.Ignore))
         {
@@ -233,6 +252,44 @@ public class Interactor : MonoBehaviour
         enableMovementAtFrame = Time.frameCount + 1;
     }
 
+    // ---------- история маршрута (H) — быстрый возврат в любую пройденную комнату ----------
+
+    void OpenRouteMenu()
+    {
+        IsRouteMenuOpen = true;
+        routeOpenedAtFrame = Time.frameCount;
+        routeScroll = Vector2.zero;
+        enableMovementAtFrame = 0;
+        if (movement != null) movement.enabled = false;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    void CloseRouteMenu(bool relockCursor)
+    {
+        IsRouteMenuOpen = false;
+        LastClosedAtFrame = Time.frameCount;
+        relockCursorAfterClose = relockCursor;
+        enableMovementAtFrame = Time.frameCount + 1;
+    }
+
+    async void UseRouteJump(int trailIndex)
+    {
+        CloseRouteMenu(true);
+        if (loader == null) return;
+
+        string target = RoomNavigation.JumpToIndex(trailIndex);
+        if (string.IsNullOrEmpty(target)) return;
+
+        busy = true;
+        string targetTitle = ResolveRoomTitle(target);
+        await ServerLoadingUI.FadeInCoverAsync(targetTitle, "Быстрый возврат по маршруту...", fadeTime);
+        bool ok = await loader.LoadRoom(target);
+        if (!ok) ShowToast("Не удалось вернуться в комнату: " + targetTitle);
+        await ServerLoadingUI.FadeOutCoverAsync(fadeTime);
+        busy = false;
+    }
+
     string GetInfoText(ObjectData d)
     {
         if (d == null) return "";
@@ -327,6 +384,26 @@ public class Interactor : MonoBehaviour
         hintStyle = MuseumUITheme.ParchmentHint;
         titleStyle = MuseumUITheme.ParchmentTitle;
         textStyle = MuseumUITheme.ParchmentBody;
+
+        routeRowStyle = new GUIStyle(MuseumUITheme.BodyCream)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            clipping = TextClipping.Clip
+        };
+        routeRowBoldStyle = new GUIStyle(MuseumUITheme.TitleGold)
+        {
+            fontSize = 15,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            clipping = TextClipping.Clip
+        };
+        routeNumStyle = new GUIStyle(MuseumUITheme.HeaderBrass)
+        {
+            font = MuseumUITheme.MonoBoldFont ?? MuseumUITheme.SansBoldFont,
+            fontSize = 13,
+            alignment = TextAnchor.MiddleCenter
+        };
     }
 
     string PopulateControlHints(RoomObject ro)
@@ -438,6 +515,14 @@ public class Interactor : MonoBehaviour
             GUI.color = Color.white;
         }
 
+        // Кнопка истории маршрута слева снизу (появляется, когда перешли на 2 и более комнат вглубь)
+        if (RoomNavigation.Depth >= 2 && !IsAnyOverlayOpen && !busy && !RoomEditor.Active && !MuseumAppUI.BlocksGameplayInput)
+        {
+            leftRouteHints.Clear();
+            leftRouteHints.Add(new MuseumUITheme.ControlHint("H", $"Маршрут ({RoomNavigation.RouteStack.Count})", MuseumUITheme.HudPastelCyan));
+            MuseumUITheme.DrawBottomLeftControls(w, h, "ИСТОРИЯ ПЕРЕХОДОВ", leftRouteHints, false, false);
+        }
+
         // Стек подсказок управления E / F / C справа снизу (в стиле Cyberpunk Beta + палитра Cassette Futurism!)
         if (looked != null && !IsAnyOverlayOpen && !busy)
         {
@@ -445,6 +530,10 @@ public class Interactor : MonoBehaviour
             if (activeHints.Count > 0)
                 MuseumUITheme.DrawBottomRightControls(w, h, header, activeHints, false, false);
         }
+
+        // Окно последовательности пройденных комнат (кнопка H)
+        if (IsRouteMenuOpen)
+            DrawRouteMenu(w, h, white);
 
         // Текстовое окно (кнопка F)
         if (opened != null)
@@ -488,5 +577,78 @@ public class Interactor : MonoBehaviour
             MuseumUITheme.DrawToastPill(w, h * 0.16f, toast);
 
         GUI.color = Color.white;
+    }
+
+    void DrawRouteMenu(float w, float h, Texture2D white)
+    {
+        GUI.color = new Color(0.08f, 0.09f, 0.12f, 0.36f);
+        GUI.DrawTexture(new Rect(0f, 0f, w, h), white);
+        GUI.color = Color.white;
+
+        IReadOnlyList<string> trail = RoomNavigation.RouteStack;
+        float panelW = Mathf.Clamp(w * 0.44f, 440f, 640f);
+        float desiredH = Mathf.Clamp(165f + trail.Count * 62f, 260f, h - 130f);
+        Rect panel = new Rect((w - panelW) * 0.5f, Mathf.Max(68f, (h - desiredH) * 0.5f + 10f), panelW, desiredH);
+
+        Rect footerRect;
+        Rect contentArea = MuseumUITheme.DrawParchmentDialog(panel, "МАРШРУТ ПОСЕЩЕНИЯ // БЫСТРЫЙ ВОЗВРАТ", out footerRect);
+
+        int jumpTarget = -1;
+        GUILayout.BeginArea(contentArea);
+        GUILayout.Label("Последовательность пройденных залов. Выберите любой зал для мгновенного возврата:", MuseumUITheme.SmallCream);
+        GUILayout.Space(8f);
+
+        routeScroll = GUILayout.BeginScrollView(routeScroll, GUILayout.ExpandHeight(true));
+        for (int i = 0; i < trail.Count; i++)
+        {
+            string roomId = trail[i];
+            string roomTitle = ResolveRoomTitle(roomId);
+            bool isStart = i == 0 || RoomNavigation.IsStartRoom(roomId);
+            bool isCurrent = i == trail.Count - 1;
+
+            if (i > 0)
+            {
+                Color prevArrow = GUI.contentColor;
+                GUI.contentColor = MuseumUITheme.SlateMuted;
+                GUILayout.Label("      ↓", MuseumUITheme.SmallCream, GUILayout.Height(16f));
+                GUI.contentColor = prevArrow;
+            }
+
+            GUILayout.BeginHorizontal();
+
+            // Номер шага (01, 02, 03...)
+            Color prevC = GUI.contentColor;
+            GUI.contentColor = isStart ? MuseumUITheme.NasaRed : (isCurrent ? MuseumUITheme.TapeGreen : MuseumUITheme.InkGraphite);
+            GUILayout.Label($"{i + 1:00}", routeNumStyle, GUILayout.Width(32f), GUILayout.Height(34f));
+
+            string badge = isStart ? "  ★ старт" : "";
+            GUI.contentColor = Color.white;
+            GUILayout.Label(roomTitle + badge, isCurrent ? routeRowBoldStyle : routeRowStyle, GUILayout.ExpandWidth(true), GUILayout.Height(34f));
+            GUI.contentColor = prevC;
+
+            if (isCurrent)
+            {
+                GUI.enabled = false;
+                GUILayout.Button("● Вы здесь", MuseumUITheme.ButtonFilterActive, GUILayout.Width(118f), GUILayout.Height(32f));
+                GUI.enabled = true;
+            }
+            else
+            {
+                if (GUILayout.Button("Вернуться", MuseumUITheme.PrimaryCtaButton, GUILayout.Width(118f), GUILayout.Height(32f)))
+                    jumpTarget = i;
+            }
+
+            GUILayout.EndHorizontal();
+        }
+        GUILayout.EndScrollView();
+        GUILayout.EndArea();
+
+        // Кнопка закрытия + подсказка в футере
+        GUI.Label(new Rect(footerRect.x, footerRect.y, footerRect.width - 110f, footerRect.height), "H / Esc — закрыть", hintStyle);
+        if (GUI.Button(new Rect(footerRect.xMax - 102f, footerRect.y - 2f, 102f, 28f), "Закрыть", MuseumUITheme.ButtonSmall))
+            CloseRouteMenu(true);
+
+        if (jumpTarget >= 0)
+            UseRouteJump(jumpTarget);
     }
 }

@@ -15,6 +15,7 @@ public class TVScreenController : MonoBehaviour
         public string videoPath = "";
         public string previewImagePath = "";
         public bool proximityMode = true;    // true = играть при подходе на triggerDistance, false = сразу при входе
+        public bool manualOnly = false;      // true = автовоспроизведение выключено (запуск только вручную по E или F)
         public float triggerDistance = 2.0f; // дистанция в метрах от экрана
         public bool loop = true;
         public float volume = 0.70f;
@@ -344,6 +345,18 @@ public class TVScreenController : MonoBehaviour
         }
 
         if (userPaused) return;
+
+        // Режим без автовоспроизведения: видео не запускается само, только по нажатию E (TogglePlayPause) или F
+        if (cfg.manualOnly)
+        {
+            if (force)
+            {
+                if (videoPlayer.isPlaying) videoPlayer.Pause();
+                if (audioSource != null) audioSource.volume = 0f;
+                ShowCoverTexture();
+            }
+            return;
+        }
 
         bool shouldPlay;
         if (!cfg.proximityMode)

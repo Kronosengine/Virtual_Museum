@@ -378,14 +378,21 @@ public partial class RoomEditor
         GUILayout.Space(10f);
         GUILayout.Label("3. РЕЖИМ ВОСПРОИЗВЕДЕНИЯ", headerStyle);
         GUILayout.BeginHorizontal();
-        if (GUILayout.Button("При подходе (≤ 2 м)", cfg.proximityMode ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(30f)))
-            Defer(() => { cfg.proximityMode = true; tv.SaveConfigToData(); MarkDirty(); });
+        if (GUILayout.Button("При подходе (≤ 2 м)", cfg.proximityMode && !cfg.manualOnly ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(30f)))
+            Defer(() => { cfg.proximityMode = true; cfg.manualOnly = false; tv.SaveConfigToData(); MarkDirty(); });
         GUILayout.Space(4f);
-        if (GUILayout.Button("Сразу при входе в зал", !cfg.proximityMode ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(30f)))
-            Defer(() => { cfg.proximityMode = false; tv.SaveConfigToData(); MarkDirty(); });
+        if (GUILayout.Button("Сразу при входе", !cfg.proximityMode && !cfg.manualOnly ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(30f)))
+            Defer(() => { cfg.proximityMode = false; cfg.manualOnly = false; tv.SaveConfigToData(); MarkDirty(); });
+        GUILayout.Space(4f);
+        if (GUILayout.Button("Вручную (без авто)", cfg.manualOnly ? MuseumUITheme.ButtonFilterActive : filterStyle, GUILayout.Height(30f)))
+            Defer(() => { cfg.manualOnly = true; tv.SaveConfigToData(); MarkDirty(); });
         GUILayout.EndHorizontal();
 
-        if (cfg.proximityMode)
+        if (cfg.manualOnly)
+        {
+            GUILayout.Label("Автовоспроизведение выключено: на экране висит обложка, видео включается вручную кнопкой E (или во весь экран по F).", smallStyle);
+        }
+        else if (cfg.proximityMode)
         {
             GUILayout.BeginHorizontal();
             GUILayout.Label($"Дистанция запуска: {cfg.triggerDistance:0.0} м", smallStyle, GUILayout.Width(165f));
@@ -460,6 +467,7 @@ public partial class RoomEditor
         FrameStyleButton("Дерево", "wood", cfg, gal);
         FrameStyleButton("Графит", "graphite", cfg, gal);
         FrameStyleButton("Белая", "white", cfg, gal);
+        FrameStyleButton("Без рамки", "none", cfg, gal);
         GUILayout.EndHorizontal();
 
         GUILayout.Space(10f);

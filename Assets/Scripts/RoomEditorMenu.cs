@@ -224,6 +224,13 @@ public partial class RoomEditor
         });
         allItems.Add(new Entry
         {
+            category = "Спецобъекты (интерактив)", filterGroup = ItemFilter.Special, title = "Картина без рамки",
+            baseId = "Frameless_Painting", type = "portal",
+            shape = "cube", model = serverFramedPainting, specialType = "canvas",
+            label = "Постер / фото", color = new Color(0.32f, 0.58f, 0.78f), scale = Vector3.one
+        });
+        allItems.Add(new Entry
+        {
             category = "Спецобъекты (интерактив)", filterGroup = ItemFilter.Special, title = "Мольберт (галерея)",
             baseId = "Easel_Gallery", type = "interactive",
             shape = "easel", model = null, specialType = "easel",
@@ -436,16 +443,19 @@ public partial class RoomEditor
                 o.fType = "text";
                 o.cEnabled = false;
             }
-            else if (baseLow == "framed_painting")
+            else if (baseLow == "framed_painting" || baseLow == "frameless_painting")
             {
+                bool frameless = baseLow == "frameless_painting";
                 o.type = "portal";
                 o.specialType = "canvas";
-                o.label = "Новая картина";
+                o.label = frameless ? "Постер / фото" : "Новая картина";
                 o.interactionConfigured = true;
                 o.eEnabled = false;
                 o.eMode = "room";
                 o.fEnabled = false;
                 o.cEnabled = false;
+                if (frameless)
+                    o.specialJson = "{\"mode\":\"single\",\"collageLayout\":\"2x2\",\"frameStyle\":\"none\",\"showPlaque\":false,\"allowFullscreen\":true,\"slides\":[]}";
             }
             else if (o.specialType == "easel" || o.specialType == "tv_screen")
             {

@@ -39,6 +39,9 @@ public class GalleryPropController : MonoBehaviour
 
     private Renderer canvasRenderer;
     private readonly List<Renderer> frameRenderers = new List<Renderer>();
+    private BoxCollider rootCollider;
+    private bool savedOrigCollider;
+    private Vector3 origColCenter, origColSize;
     private RenderTexture collageRt;
     private GameObject plaqueGo;
     private TextMesh plaqueTitleMesh;
@@ -127,12 +130,20 @@ public class GalleryPropController : MonoBehaviour
         isEasel = easel;
 
         canvasRenderer = RoomLoader.FindCanvasRenderer(transform, false);
+        rootCollider = GetComponent<BoxCollider>();
+        if (rootCollider != null && !savedOrigCollider)
+        {
+            origColCenter = rootCollider.center;
+            origColSize = rootCollider.size;
+            savedOrigCollider = true;
+        }
         frameRenderers.Clear();
         foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
         {
             if (r == null || r == canvasRenderer) continue;
-            string n = r.name.ToLowerInvariant();
-            if (n.Contains("frame")) frameRenderers.Add(r);
+            if (plaqueGo != null && r.transform.IsChildOf(plaqueGo.transform)) continue;
+            if (!isEasel || r.name.ToLowerInvariant().Contains("frame"))
+                frameRenderers.Add(r);
         }
 
         ParseConfig();
@@ -234,10 +245,53 @@ public class GalleryPropController : MonoBehaviour
     {
         if (frameRenderers.Count == 0) return;
 
+        string st = (cfg.frameStyle ?? "gold").ToLowerInvariant();
+        bool hideFrame = st == "none";
+
+        foreach (Renderer r in frameRenderers)
+            if (r != null) r.enabled = !hideFrame;
+
+        if (!isEasel && rootCollider != null && savedOrigCollider)
+        {
+            if (hideFrame && canvasRenderer != null)
+            {
+                MeshFilter cmf = canvasRenderer.GetComponent<MeshFilter>();
+                if (cmf != null && cmf.sharedMesh != null)
+                {
+                    Bounds cb = cmf.sharedMesh.bounds;
+                    // Переводим локальные границы полотна в координаты rootCollider
+                    Vector3 minL = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+                    Vector3 maxL = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+                    Vector3 c = cb.center, e = cb.extents;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector3 ptW = cmf.transform.TransformPoint(new Vector3(
+                            c.x + ((i & 1) != 0 ? e.x : -e.x),
+                            c.y + ((i & 2) != 0 ? e.y : -e.y),
+                            c.z + ((i & 4) != 0 ? e.z : -e.z)));
+                        Vector3 ptL = transform.InverseTransformPoint(ptW);
+                        minL = Vector3.Min(minL, ptL);
+                        maxL = Vector3.Max(maxL, ptL);
+                    }
+                    Vector3 sz = maxL - minL;
+                    sz.z = Mathf.Max(sz.z, 0.06f);
+                    rootCollider.center = (minL + maxL) * 0.5f;
+                    rootCollider.size = sz;
+                }
+            }
+            else
+            {
+                rootCollider.center = origColCenter;
+                rootCollider.size = origColSize;
+            }
+        }
+
+        if (hideFrame) return;
+
         Color col;
         float met;
         float rough;
-        switch ((cfg.frameStyle ?? "gold").ToLowerInvariant())
+        switch (st)
         {
             case "wood":
                 col = new Color(0.28f, 0.16f, 0.09f, 1f); met = 0.04f; rough = 0.55f; break;
@@ -321,7 +375,8 @@ public class GalleryPropController : MonoBehaviour
         }
         else
         {
-            plaqueGo.transform.localPosition = new Vector3(0f, -3.10f, -0.10f);
+            bool hideFrame = string.Equals(cfg.frameStyle, "none", StringComparison.OrdinalIgnoreCase);
+            plaqueGo.transform.localPosition = new Vector3(0f, hideFrame ? -2.52f : -3.10f, -0.10f);
             plaqueGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
 
