@@ -113,34 +113,38 @@ public static class ModelStore
     static async Task<byte[]> Download(string key)
     {
         await Task.Yield();
-        try
+        string fileLabel = key.Substring(key.LastIndexOf('/') + 1);
+        using (ServerLoadingUI.Track("Загрузка 3D: " + fileLabel))
         {
-            if (files == null) await LoadManifest();
-            key = ResolveKey(key);
-            string json = JsonConvert.SerializeObject(new { path = "/models/" + key });
-            using (StringContent content = new StringContent(json, Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage resp = await http.PostAsync(AppConfig.URL + "/getModel", content))
+            try
             {
-                byte[] data = await resp.Content.ReadAsByteArrayAsync();
-                // Ошибку сервер отдаёт JSON-ом со статусом 200, поэтому проверяем сигнатуру glb ("glTF")
-                if (!resp.IsSuccessStatusCode || data.Length < 4 || data[0] != 'g' || data[1] != 'l' || data[2] != 'T' || data[3] != 'F')
+                if (files == null) await LoadManifest();
+                key = ResolveKey(key);
+                string json = JsonConvert.SerializeObject(new { path = "/models/" + key });
+                using (StringContent content = new StringContent(json, Encoding.UTF8, "application/json"))
+                using (HttpResponseMessage resp = await http.PostAsync(AppConfig.URL + "/getModel", content))
                 {
-                    string body = Encoding.UTF8.GetString(data, 0, Math.Min(data.Length, 200));
-                    Debug.LogWarning("Сервер не отдал модель '" + key + "' (" + (int)resp.StatusCode + "): " + body);
-                    return null;
+                    byte[] data = await resp.Content.ReadAsByteArrayAsync();
+                    // Ошибку сервер отдаёт JSON-ом со статусом 200, поэтому проверяем сигнатуру glb ("glTF")
+                    if (!resp.IsSuccessStatusCode || data.Length < 4 || data[0] != 'g' || data[1] != 'l' || data[2] != 'T' || data[3] != 'F')
+                    {
+                        string body = Encoding.UTF8.GetString(data, 0, Math.Min(data.Length, 200));
+                        Debug.LogWarning("Сервер не отдал модель '" + key + "' (" + (int)resp.StatusCode + "): " + body);
+                        return null;
+                    }
+                    Store(key, data);
+                    return data;
                 }
-                Store(key, data);
-                return data;
             }
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("Не удалось скачать модель '" + key + "': " + e.Message);
-            return null;
-        }
-        finally
-        {
-            inflight.Remove(key);
+            catch (Exception e)
+            {
+                Debug.LogWarning("Не удалось скачать модель '" + key + "': " + e.Message);
+                return null;
+            }
+            finally
+            {
+                inflight.Remove(key);
+            }
         }
     }
 
@@ -188,7 +192,8 @@ public static class ModelStore
         {
             if (path.StartsWith("http://") || path.StartsWith("https://"))
             {
-                ok = await gltf.Load(path);
+                using (ServerLoadingUI.Track("Загрузка 3D-модели..."))
+                    ok = await gltf.Load(path);
             }
             else
             {

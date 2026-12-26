@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -79,8 +80,9 @@ public static class RoomLighting
         foreach (Light l in UnityEngine.Object.FindObjectsOfType<Light>())
         {
             if (l == null || l.type != LightType.Directional || !l.enabled) continue;
-            // Не отключаем свет скрытой камеры PreviewRenderer (слой 31), иначе превью в каталоге будут тёмными
+            // Не отключаем свет скрытой камеры PreviewRenderer (слой 31) и наши серверные Blender-SUN лампы
             if (l.cullingMask == (1 << 31)) continue;
+            if (l.name != null && l.name.StartsWith("BL_", StringComparison.Ordinal)) continue;
             l.enabled = false;
         }
     }
@@ -114,13 +116,16 @@ public static class RoomLighting
                 ApplyTrilight(ToColor(preset.sky, new Color(0.45f, 0.42f, 0.36f)),
                               ToColor(preset.equator, new Color(0.30f, 0.27f, 0.23f)),
                               ToColor(preset.ground, new Color(0.16f, 0.14f, 0.12f)));
-                int spawned = SpawnBlenderLightRig(roomModelRoot, preset, roomScale);
+                int spawned = SpawnBlenderLightRig(roomModelRoot, preset, roomScale, out bool hasSun);
                 ApplyPresetEmissives(roomModelRoot, preset);
-                AddSoftShadowKeyLights(roomRoot, roomModelRoot, roomBounds, floorY,
-                    ToColor(preset.sky, Color.white), 1.05f, 0.64f);
+                if (!hasSun)
+                {
+                    AddSoftShadowKeyLights(roomRoot, roomModelRoot, roomBounds, floorY,
+                        ToColor(preset.sky, Color.white), 1.05f, 0.64f);
+                }
                 reflectionIntensity = preset.reflectionIntensity > 0.1f ? preset.reflectionIntensity : 1.35f;
                 exposure = Mathf.Clamp((preset.exposure > 0.1f ? preset.exposure : 0.90f) + 0.08f, 0.85f, 1.08f);
-                Debug.Log($"[RoomLighting] Пресет '{presetKey}': {spawned} ламп из .blend + 2 теневых источника + HBAO (scale={roomScale:0.##}, Deferred).");
+                Debug.Log($"[RoomLighting] Пресет '{presetKey}' (с сервера): {spawned} ламп из .blend{(hasSun ? " (с SUN)" : " + 2 теневых источника")} + HBAO (scale={roomScale:0.##}, Deferred).");
             }
             else
             {
@@ -361,23 +366,77 @@ public static class RoomLighting
         }
     }
 
-    // ---------- загрузка пресетов из Assets/Resources/RoomLightingPresets.json ----------
+    // ---------- загрузка пресетов с сервера (GET /getLightingPresets), кэш + офлайн-резерв ----------
+
+    public static async Task<bool> SyncPresetsFromServerAsync()
+    {
+        try
+        {
+            Dictionary<string, RoomPreset> fetched =
+                await GetResponse.GetServerResponse<Dictionary<string, RoomPreset>>("getLightingPresets");
+            if (fetched != null && fetched.Count > 0)
+            {
+                presets = new Dictionary<string, RoomPreset>(fetched, StringComparer.OrdinalIgnoreCase);
+                presetsLoaded = true;
+                try
+                {
+                    ContentStore.WriteText("lighting_presets.json", JsonConvert.SerializeObject(presets));
+                }
+                catch (Exception) { }
+                Debug.Log($"[RoomLighting] Загружено пресетов освещения с сервера: {presets.Count}");
+                return true;
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[RoomLighting] Не удалось скачать пресеты освещения с сервера: " + e.Message);
+        }
+
+        EnsurePresetsLoaded();
+        return presets != null && presets.Count > 0;
+    }
 
     static void EnsurePresetsLoaded()
     {
-        if (presetsLoaded) return;
+        if (presetsLoaded && presets != null && presets.Count > 0) return;
         presetsLoaded = true;
+
+        // 1. Локальный кэш серверных пресетов (Content/lighting_presets.json)
+        try
+        {
+            string cached = ContentStore.ReadText("lighting_presets.json");
+            if (!string.IsNullOrEmpty(cached))
+            {
+                var parsed = JsonConvert.DeserializeObject<Dictionary<string, RoomPreset>>(cached.TrimStart('\uFEFF'));
+                if (parsed != null && parsed.Count > 0)
+                {
+                    presets = new Dictionary<string, RoomPreset>(parsed, StringComparer.OrdinalIgnoreCase);
+                    return;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[RoomLighting] Ошибка чтения кэша lighting_presets.json: " + e.Message);
+        }
+
+        // 2. Офлайн-резерв из Resources (если первый запуск без сервера)
         try
         {
             TextAsset asset = Resources.Load<TextAsset>("RoomLightingPresets");
             if (asset != null && !string.IsNullOrEmpty(asset.text))
-                presets = JsonConvert.DeserializeObject<Dictionary<string, RoomPreset>>(asset.text);
+            {
+                var parsed = JsonConvert.DeserializeObject<Dictionary<string, RoomPreset>>(asset.text.TrimStart('\uFEFF'));
+                if (parsed != null)
+                    presets = new Dictionary<string, RoomPreset>(parsed, StringComparer.OrdinalIgnoreCase);
+            }
         }
         catch (Exception e)
         {
             Debug.LogWarning("[RoomLighting] Не удалось прочитать RoomLightingPresets.json: " + e.Message);
         }
-        if (presets == null) presets = new Dictionary<string, RoomPreset>();
+
+        if (presets == null) presets = new Dictionary<string, RoomPreset>(StringComparer.OrdinalIgnoreCase);
     }
 
     static RoomPreset FindPreset(RoomData d, out string matchedKey)
@@ -390,13 +449,16 @@ public static class RoomLighting
             : Path.GetFileNameWithoutExtension(d.roomModel.Replace('\\', '/')).ToLowerInvariant();
         string combined = (modelFile + " " + (d.id ?? "") + " " + (d.title ?? "")).ToLowerInvariant();
 
-        if (!string.IsNullOrEmpty(modelFile))
+        if (!string.IsNullOrEmpty(modelFile) && presets.TryGetValue(modelFile, out RoomPreset exact))
         {
-            if (presets.TryGetValue(modelFile, out RoomPreset exact))
-            {
-                matchedKey = modelFile;
-                return exact;
-            }
+            matchedKey = modelFile;
+            return exact;
+        }
+
+        if (!string.IsNullOrEmpty(d.id) && presets.TryGetValue(d.id, out RoomPreset byId))
+        {
+            matchedKey = d.id;
+            return byId;
         }
 
         string[] order =
@@ -454,8 +516,9 @@ public static class RoomLighting
 
     // ---------- сбалансированное воссоздание светового рига из .blend (без пересвета) ----------
 
-    static int SpawnBlenderLightRig(Transform roomModelRoot, RoomPreset preset, float roomScale)
+    static int SpawnBlenderLightRig(Transform roomModelRoot, RoomPreset preset, float roomScale, out bool hasSun)
     {
+        hasSun = false;
         foreach (Light old in roomModelRoot.GetComponentsInChildren<Light>(true))
         {
             if (old != null) UnityEngine.Object.Destroy(old);
@@ -484,7 +547,7 @@ public static class RoomLighting
 
             string ln = (pl.name ?? "").ToLowerInvariant();
             string ltype = (pl.type ?? "POINT").ToUpperInvariant();
-            float energy = Mathf.Max(1f, pl.energy);
+            float energy = Mathf.Max(0.1f, pl.energy);
             Color col = ToColor(pl.color, Color.white);
 
             GameObject go = new GameObject("BL_" + (pl.name ?? ("Light_" + count)));
@@ -495,7 +558,21 @@ public static class RoomLighting
             l.shadows = LightShadows.None;
             l.renderMode = LightRenderMode.ForcePixel;
 
-            if (ltype == "AREA")
+            if (ltype == "SUN")
+            {
+                l.type = LightType.Directional;
+                l.intensity = Mathf.Clamp(energy * 0.30f, 0.55f, 1.80f);
+                if (!hasSun)
+                {
+                    l.shadows = LightShadows.Soft;
+                    l.shadowStrength = 0.72f;
+                    l.shadowBias = 0.03f;
+                    l.shadowNormalBias = 0.25f;
+                    l.shadowResolution = LightShadowResolution.VeryHigh;
+                    hasSun = true;
+                }
+            }
+            else if (ltype == "AREA")
             {
                 bool isCeilingUplight = localDir.y > 0.5f || ln.Contains("на потолок") || ln.Contains("вверх");
                 bool isWideRoomBounce = pl.size >= 4.0f || pl.sizeY >= 4.0f

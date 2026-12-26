@@ -3,7 +3,6 @@ using System.IO;
 using System.Threading.Tasks;
 using GLTFast;
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.Rendering;
 
 // Берёт JSON комнаты с сервера (локальная копия в папке контента обновляется перед загрузкой) и собирает её:
@@ -42,8 +41,30 @@ public class RoomLoader : MonoBehaviour
 
     async void Start()
     {
-        await ContentStore.SyncRooms();      // подтягиваем актуальные JSON комнат с сервера
-        await LoadRoom(startRoomId);
+        try
+        {
+            ServerLoadingUI.SetCoverInfo("Виртуальный Музей", "Подключение к серверу...", 0.12f);
+
+            Task<string> cfgTask = ContentStore.SyncMuseumConfigAsync();
+            Task<bool> lightTask = RoomLighting.SyncPresetsFromServerAsync();
+            Task<bool> roomsTask = ContentStore.SyncRooms();
+            Task<List<MediaStore.MediaItem>> mediaTask = MediaStore.LoadMediaListAsync();
+            Task<bool> manifestTask = ModelStore.LoadManifest();
+
+            await Task.WhenAll(cfgTask, lightTask, roomsTask, mediaTask, manifestTask);
+
+            if (!string.IsNullOrEmpty(cfgTask.Result))
+                startRoomId = cfgTask.Result;
+
+            ServerLoadingUI.SetCoverInfo("Виртуальный Музей", "Загрузка стартового зала...", 0.42f);
+            bool ok = await LoadRoom(startRoomId);
+            if (!ok && !string.Equals(startRoomId, "hall", System.StringComparison.OrdinalIgnoreCase))
+                await LoadRoom("hall");
+        }
+        finally
+        {
+            await ServerLoadingUI.FadeOutCoverAsync(0.45f);
+        }
     }
 
     // Возвращает true, если комната загружена
@@ -84,6 +105,9 @@ public class RoomLoader : MonoBehaviour
 
         // Пока грузится комната, игрока замораживаем, иначе он провалится в пустоту
         SetPlayerControl(false);
+        string roomLabel = !string.IsNullOrEmpty(data.title) ? data.title : roomId;
+        if (ServerLoadingUI.IsFullCoverActive)
+            ServerLoadingUI.SetCoverInfo(roomLabel, "Загрузка 3D-зала...", 0.48f);
 
         ApplyAmbient(data);
         await BuildEnvironment(data, root);
@@ -101,6 +125,9 @@ public class RoomLoader : MonoBehaviour
 
         MovePlayerToSpawn(data);
 
+        if (ServerLoadingUI.IsFullCoverActive)
+            ServerLoadingUI.SetCoverInfo(roomLabel, "Загрузка экспонатов и медиа...", 0.72f);
+
         // Все объекты грузятся параллельно
         List<Task> tasks = new List<Task>();
         if (data.objects != null)
@@ -113,7 +140,17 @@ public class RoomLoader : MonoBehaviour
         foreach (RoomObject ro in root.GetComponentsInChildren<RoomObject>(true))
             if (ro != null) RoomLighting.EnableProbesOnRenderers(ro.transform, true);
         Physics.SyncTransforms();
-        _ = RefreshReflectionsDeferred(root);
+
+        if (ServerLoadingUI.IsFullCoverActive)
+        {
+            ServerLoadingUI.SetCoverInfo(roomLabel, "Настройка освещения и отражений...", 0.94f);
+            await RefreshReflectionsDeferred(root);
+        }
+        else
+        {
+            _ = RefreshReflectionsDeferred(root);
+        }
+
         SetPlayerControl(true);
         if (RoomChanged != null) RoomChanged();
         int objCount = data.objects != null ? data.objects.Length : 0;
@@ -374,17 +411,12 @@ public class RoomLoader : MonoBehaviour
 
         if (root == null) return;   // комнату уже сменили
 
-        // 2. Если указана картинка, делаем «картину» с этой текстурой
+        // 2. Если указана картинка, делаем «картину» с этой текстурой (кэш живёт в MediaStore)
         Texture2D tex = null;
         if (!string.IsNullOrEmpty(o.image))
         {
             tex = await LoadTexture(o.image);
-            if (root == null)
-            {
-                if (tex != null) Destroy(tex);
-                return;
-            }
-            if (tex != null) tempAssets.Add(tex);
+            if (root == null) return;
         }
 
         // 3. Иначе (или если ничего не загрузилось) - простая фигура
@@ -609,21 +641,13 @@ public class RoomLoader : MonoBehaviour
         }
     }
 
-    // Загрузка картинки из StreamingAssets (или по ссылке)
+    // Загрузка картинки с сервера (/media/images/...) через MediaStore с офлайн-резервом
     async Task<Texture2D> LoadTexture(string path)
     {
-        using (UnityWebRequest req = UnityWebRequestTexture.GetTexture(ResolveUri(path)))
-        {
-            UnityWebRequestAsyncOperation op = req.SendWebRequest();
-            while (!op.isDone) await Task.Yield();
-
-            if (req.result != UnityWebRequest.Result.Success)
-            {
-                Debug.LogWarning("Не удалось загрузить картинку '" + path + "': " + req.error);
-                return null;
-            }
-            return DownloadHandlerTexture.GetContent(req);
-        }
+        Texture2D tex = await MediaStore.LoadImageAsync(path);
+        if (tex == null)
+            Debug.LogWarning("Не удалось загрузить картинку '" + path + "' с сервера.");
+        return tex;
     }
 
     // ---------- правка комнаты (используется редактором) ----------
@@ -1029,14 +1053,6 @@ public class RoomLoader : MonoBehaviour
     }
 
     // ---------- вспомогательное ----------
-
-    // Относительный путь = файл в StreamingAssets, http(s) = ссылка
-    string ResolveUri(string path)
-    {
-        if (path.StartsWith("http://") || path.StartsWith("https://")) return path;
-
-        return ContentStore.ToUri(path);           // file:///... (папка контента или StreamingAssets)
-    }
 
     void ApplyTransform(Transform t, ObjectData o)
     {

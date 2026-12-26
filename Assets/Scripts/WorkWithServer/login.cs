@@ -119,6 +119,7 @@ public class Login : MonoBehaviour
             Data.Token = null;
             Data.IsInAccount = true;
             await Session.RefreshPermissionsAsync();
+            AccountManager.RememberCurrentUser();
             if (tools != null)
             {
                 tools.gameObject.SetActive(Session.IsManager);

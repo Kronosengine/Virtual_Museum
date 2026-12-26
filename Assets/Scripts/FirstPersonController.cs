@@ -24,6 +24,7 @@ public class FirstPersonController : MonoBehaviour
 
     public bool IsCrouching { get; private set; }
     public float CurrentMoveSpeed { get; private set; }
+    public static System.Func<bool> ExternalModalCheck;
 
     private CharacterController controller;
     private float verticalVelocity;
@@ -75,6 +76,8 @@ public class FirstPersonController : MonoBehaviour
 
     bool IsAnyModalOpen()
     {
+        if (ExternalModalCheck != null && ExternalModalCheck())
+            return true;
         for (int i = 0; i < modalWindows.Count; i++)
         {
             if (modalWindows[i] != null && modalWindows[i].activeInHierarchy)
@@ -85,6 +88,12 @@ public class FirstPersonController : MonoBehaviour
 
     void Update()
     {
+        if (ServerLoadingUI.IsFullCoverActive)
+        {
+            CurrentMoveSpeed = 0f;
+            return;
+        }
+
         // Пока открыто любое окно входа/регистрации/кода/ЛК, курсор свободен и камера не вращается
         if (IsAnyModalOpen())
         {

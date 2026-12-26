@@ -38,11 +38,72 @@ public static class ContentStore
         public List<JsonItem> items;
     }
 
+    class MuseumConfigPayload
+    {
+        public bool ok;
+        public string startRoomId;
+    }
+
     static readonly HttpClient http = AppConfig.Http;
     static readonly Dictionary<string, Task<bool>> pushChain = new Dictionary<string, Task<bool>>();
 
     // true, если список комнат хотя бы раз успешно получен с сервера. Тогда заводские комнаты из StreamingAssets не показываются.
     public static bool Synced { get; private set; }
+    public static string StartRoomId { get; private set; } = "hall";
+
+    public static async Task<string> SyncMuseumConfigAsync()
+    {
+        try
+        {
+            MuseumConfigPayload cfg = await GetResponse.GetServerResponse<MuseumConfigPayload>("getMuseumConfig");
+            if (cfg != null && !string.IsNullOrWhiteSpace(cfg.startRoomId) && IsSafeId(cfg.startRoomId))
+            {
+                StartRoomId = cfg.startRoomId;
+                WriteText("museum_config.json", JsonConvert.SerializeObject(new { startRoomId = StartRoomId }, Formatting.Indented));
+                return StartRoomId;
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[ContentStore] Не удалось загрузить museum_config с сервера: " + e.Message);
+        }
+
+        try
+        {
+            string cached = ReadText("museum_config.json");
+            if (!string.IsNullOrWhiteSpace(cached))
+            {
+                MuseumConfigPayload local = JsonConvert.DeserializeObject<MuseumConfigPayload>(cached.TrimStart('\uFEFF'));
+                if (local != null && !string.IsNullOrWhiteSpace(local.startRoomId) && IsSafeId(local.startRoomId))
+                    StartRoomId = local.startRoomId;
+            }
+        }
+        catch (Exception) { }
+
+        return StartRoomId;
+    }
+
+    public static async Task<bool> SetStartRoomAsync(string roomId)
+    {
+        if (!IsSafeId(roomId)) return false;
+        try
+        {
+            MuseumConfigPayload resp = await GetResponse.FullResponse<object, MuseumConfigPayload>(
+                "setMuseumConfig",
+                new { startRoomId = roomId });
+            if (resp != null && resp.ok)
+            {
+                StartRoomId = roomId;
+                WriteText("museum_config.json", JsonConvert.SerializeObject(new { startRoomId = StartRoomId }, Formatting.Indented));
+                return true;
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[ContentStore] Не удалось сохранить стартовую комнату: " + e.Message);
+        }
+        return false;
+    }
 
     public static string Root
     {
@@ -116,7 +177,10 @@ public static class ContentStore
     {
         if (!Directory.Exists(dir)) return;
         foreach (string f in Directory.GetFiles(dir, "*.json"))
-            ids.Add(Path.GetFileNameWithoutExtension(f));
+        {
+            string id = Path.GetFileNameWithoutExtension(f);
+            if (!IsSystemJsonId(id)) ids.Add(id);
+        }
     }
 
     // Файлы из папки (relDir вида "Images") и из контента, и из StreamingAssets, без повторов.
@@ -141,107 +205,113 @@ public static class ContentStore
     // Приводит локальные копии в соответствие с сервером. Возвращает false, если сервер недоступен (тогда всё остаётся как было).
     public static async Task<bool> SyncRooms()
     {
-        JsonListResponse list;
-        try
+        using (ServerLoadingUI.Track("Синхронизация комнат..."))
         {
-            list = await GetResponse.GetServerResponse<JsonListResponse>("getJSONs");
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("Не удалось получить список комнат с сервера: " + e.Message);
-            return false;
-        }
-        if (list == null || !list.ok || list.items == null) return false;
+            JsonListResponse list;
+            try
+            {
+                list = await GetResponse.GetServerResponse<JsonListResponse>("getJSONs");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Не удалось получить список комнат с сервера: " + e.Message);
+                return false;
+            }
+            if (list == null || !list.ok || list.items == null) return false;
 
-        Dictionary<string, string> remote = new Dictionary<string, string>();   // id -> hash
-        foreach (JsonItem it in list.items)
-        {
-            string id = IdFromPath(it.path);
-            if (id != null) remote[id] = it.hash;
-        }
+            Dictionary<string, string> remote = new Dictionary<string, string>();   // id -> hash
+            foreach (JsonItem it in list.items)
+            {
+                string id = IdFromPath(it.path);
+                if (id != null) remote[id] = it.hash;
+            }
 
-        // Первый запуск после перехода на сервер: комнаты, которые есть только у вас локально, отправляем на сервер, а не теряем
-        bool firstRun = !File.Exists(MigrationMark);
-        if (firstRun)
+            // Первый запуск после перехода на сервер: комнаты, которые есть только у вас локально, отправляем на сервер, а не теряем
+            bool firstRun = !File.Exists(MigrationMark);
+            if (firstRun)
+                foreach (string id in LocalRoomIds())
+                    if (!remote.ContainsKey(id)) MarkPending(id);
+
+            // 1. Правки, которые не успели уйти на сервер
+            HashSet<string> keep = new HashSet<string>();
+            foreach (string id in PendingIds())
+            {
+                keep.Add(id);
+                await PushRoom(id);
+            }
+
+            // 2. Скачиваем то, что на сервере новее или отличается
+            foreach (KeyValuePair<string, string> kv in remote)
+            {
+                if (keep.Contains(kv.Key)) continue;
+                string p = LocalRoomPath(kv.Key);
+                if (File.Exists(p) && HashFile(p) == kv.Value) continue;
+                await RefreshRoom(kv.Key);
+            }
+
+            // 3. Комнат, которых на сервере нет (удалили другие), локально тоже не держим. Копия уходит в _history.
             foreach (string id in LocalRoomIds())
-                if (!remote.ContainsKey(id)) MarkPending(id);
+            {
+                if (remote.ContainsKey(id) || keep.Contains(id) || HasPending(id)) continue;
+                ArchiveLocal(id, ".removed");
+                File.Delete(LocalRoomPath(id));
+            }
 
-        // 1. Правки, которые не успели уйти на сервер
-        HashSet<string> keep = new HashSet<string>();
-        foreach (string id in PendingIds())
-        {
-            keep.Add(id);
-            await PushRoom(id);
+            try { Directory.CreateDirectory(Root); File.WriteAllText(MigrationMark, "ok"); } catch (Exception) { }
+            Synced = true;
+            return true;
         }
-
-        // 2. Скачиваем то, что на сервере новее или отличается
-        foreach (KeyValuePair<string, string> kv in remote)
-        {
-            if (keep.Contains(kv.Key)) continue;
-            string p = LocalRoomPath(kv.Key);
-            if (File.Exists(p) && HashFile(p) == kv.Value) continue;
-            await RefreshRoom(kv.Key);
-        }
-
-        // 3. Комнат, которых на сервере нет (удалили другие), локально тоже не держим. Копия уходит в _history.
-        foreach (string id in LocalRoomIds())
-        {
-            if (remote.ContainsKey(id) || keep.Contains(id) || HasPending(id)) continue;
-            ArchiveLocal(id, ".removed");
-            File.Delete(LocalRoomPath(id));
-        }
-
-        try { Directory.CreateDirectory(Root); File.WriteAllText(MigrationMark, "ok"); } catch (Exception) { }
-        Synced = true;
-        return true;
     }
 
     // Проверяет одну комнату на сервере и при изменениях скачивает новую версию. Вызывается перед загрузкой комнаты.
     // true: локальная копия актуальна (или обновлена); false: сервер не ответил или комнаты там нет.
     public static async Task<bool> RefreshRoom(string id)
     {
-        if (!IsSafeId(id)) return false;
+        if (!IsSafeId(id) || IsSystemJsonId(id)) return false;
         if (HasPending(id)) return await PushRoom(id);   // локальная версия новее серверной, сначала отправляем её
 
-        string p = LocalRoomPath(id);
-        string hash = File.Exists(p) ? HashFile(p) : null;
-        try
+        using (ServerLoadingUI.Track("Проверка зала..."))
         {
-            string body = JsonConvert.SerializeObject(new { path = "files/" + id + ".json", hash = hash });
-            using (StringContent content = new StringContent(body, Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage resp = await http.PostAsync(AppConfig.URL + "/getJSON", content))
+            string p = LocalRoomPath(id);
+            string hash = File.Exists(p) ? HashFile(p) : null;
+            try
             {
-                if (resp.StatusCode == HttpStatusCode.NotModified) return true;
-
-                if (resp.StatusCode == HttpStatusCode.NotFound)
+                string body = JsonConvert.SerializeObject(new { path = "files/" + id + ".json", hash = hash });
+                using (StringContent content = new StringContent(body, Encoding.UTF8, "application/json"))
+                using (HttpResponseMessage resp = await http.PostAsync(AppConfig.URL + "/getJSON", content))
                 {
-                    // На сервере комнаты нет: удалена другим пользователем
-                    if (File.Exists(p)) { ArchiveLocal(id, ".removed"); File.Delete(p); }
-                    return false;
-                }
+                    if (resp.StatusCode == HttpStatusCode.NotModified) return true;
 
-                if (!resp.IsSuccessStatusCode)
-                {
-                    Debug.LogWarning("Сервер не отдал комнату '" + id + "' (" + (int)resp.StatusCode + ")");
-                    return false;
-                }
+                    if (resp.StatusCode == HttpStatusCode.NotFound)
+                    {
+                        // На сервере комнаты нет: удалена другим пользователем
+                        if (File.Exists(p)) { ArchiveLocal(id, ".removed"); File.Delete(p); }
+                        return false;
+                    }
 
-                byte[] data = await resp.Content.ReadAsByteArrayAsync();
-                if (!LooksLikeJson(data))
-                {
-                    Debug.LogWarning("Сервер вернул не JSON для комнаты '" + id + "'");
-                    return false;
-                }
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        Debug.LogWarning("Сервер не отдал комнату '" + id + "' (" + (int)resp.StatusCode + ")");
+                        return false;
+                    }
 
-                if (File.Exists(p) && HashBytes(data) != hash) ArchiveLocal(id, ".replaced");
-                WriteBytes(p, data);   // байты пишем как есть, чтобы хэш копии совпал с серверным
-                return true;
+                    byte[] data = await resp.Content.ReadAsByteArrayAsync();
+                    if (!LooksLikeJson(data))
+                    {
+                        Debug.LogWarning("Сервер вернул не JSON для комнаты '" + id + "'");
+                        return false;
+                    }
+
+                    if (File.Exists(p) && HashBytes(data) != hash) ArchiveLocal(id, ".replaced");
+                    WriteBytes(p, data);   // байты пишем как есть, чтобы хэш копии совпал с серверным
+                    return true;
+                }
             }
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("Не удалось обновить комнату '" + id + "' с сервера: " + e.Message);
-            return false;
+            catch (Exception e)
+            {
+                Debug.LogWarning("Не удалось обновить комнату '" + id + "' с сервера: " + e.Message);
+                return false;
+            }
         }
     }
 
@@ -262,24 +332,27 @@ public static class ContentStore
     // Удаляет комнату на сервере и локально. false: сервер не ответил, комната осталась.
     public static async Task<bool> DeleteRoom(string id)
     {
-        if (!IsSafeId(id)) return false;
-        try
+        if (!IsSafeId(id) || IsSystemJsonId(id)) return false;
+        using (ServerLoadingUI.Track("Удаление комнаты..."))
         {
-            string body = JsonConvert.SerializeObject(new { path = "files/" + id + ".json" });
-            using (StringContent content = new StringContent(body, Encoding.UTF8, "application/json"))
-            using (HttpResponseMessage resp = await http.PostAsync(AppConfig.URL + "/deleteJSON", content))
+            try
             {
-                if (!resp.IsSuccessStatusCode && resp.StatusCode != HttpStatusCode.NotFound)
+                string body = JsonConvert.SerializeObject(new { path = "files/" + id + ".json" });
+                using (StringContent content = new StringContent(body, Encoding.UTF8, "application/json"))
+                using (HttpResponseMessage resp = await http.PostAsync(AppConfig.URL + "/deleteJSON", content))
                 {
-                    Debug.LogWarning("Сервер не удалил комнату '" + id + "' (" + (int)resp.StatusCode + ")");
-                    return false;
+                    if (!resp.IsSuccessStatusCode && resp.StatusCode != HttpStatusCode.NotFound)
+                    {
+                        Debug.LogWarning("Сервер не удалил комнату '" + id + "' (" + (int)resp.StatusCode + ")");
+                        return false;
+                    }
                 }
             }
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("Не удалось удалить комнату '" + id + "' на сервере: " + e.Message);
-            return false;
+            catch (Exception e)
+            {
+                Debug.LogWarning("Не удалось удалить комнату '" + id + "' на сервере: " + e.Message);
+                return false;
+            }
         }
 
         string p = LocalRoomPath(id);
@@ -312,32 +385,35 @@ public static class ContentStore
         string p = LocalRoomPath(id);
         if (!File.Exists(p)) { ClearPending(id); return true; }
 
-        try
+        using (ServerLoadingUI.Track("Сохранение комнаты..."))
         {
-            byte[] data = File.ReadAllBytes(p);
-            using (MultipartFormDataContent form = new MultipartFormDataContent())
+            try
             {
-                ByteArrayContent part = new ByteArrayContent(data);
-                part.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-                form.Add(part, "file", id + ".json");
-
-                using (HttpResponseMessage resp = await http.PostAsync(AppConfig.URL + "/uploadJSONs", form))
+                byte[] data = File.ReadAllBytes(p);
+                using (MultipartFormDataContent form = new MultipartFormDataContent())
                 {
-                    if (resp.IsSuccessStatusCode)
+                    ByteArrayContent part = new ByteArrayContent(data);
+                    part.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+                    form.Add(part, "file", id + ".json");
+
+                    using (HttpResponseMessage resp = await http.PostAsync(AppConfig.URL + "/uploadJSONs", form))
                     {
-                        ClearPending(id);
-                        return true;
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            ClearPending(id);
+                            return true;
+                        }
+                        string body = await resp.Content.ReadAsStringAsync();
+                        Debug.LogWarning("Сервер не принял комнату '" + id + "' (" + (int)resp.StatusCode + "): " + body);
+                        return false;
                     }
-                    string body = await resp.Content.ReadAsStringAsync();
-                    Debug.LogWarning("Сервер не принял комнату '" + id + "' (" + (int)resp.StatusCode + "): " + body);
-                    return false;
                 }
             }
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("Не удалось отправить комнату '" + id + "' на сервер: " + e.Message);
-            return false;
+            catch (Exception e)
+            {
+                Debug.LogWarning("Не удалось отправить комнату '" + id + "' на сервер: " + e.Message);
+                return false;
+            }
         }
     }
 
@@ -358,6 +434,13 @@ public static class ContentStore
         return true;
     }
 
+    static bool IsSystemJsonId(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return false;
+        return string.Equals(id, "lighting_presets", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "museum_config", StringComparison.OrdinalIgnoreCase);
+    }
+
     // "files/hall.json" -> "hall"
     static string IdFromPath(string path)
     {
@@ -366,7 +449,7 @@ public static class ContentStore
         name = name.Substring(name.LastIndexOf('/') + 1);
         if (!name.EndsWith(".json")) return null;
         string id = name.Substring(0, name.Length - 5);
-        return IsSafeId(id) ? id : null;
+        return (IsSafeId(id) && !IsSystemJsonId(id)) ? id : null;
     }
 
     static string LocalRoomPath(string id)
@@ -382,7 +465,7 @@ public static class ContentStore
         foreach (string f in Directory.GetFiles(dir, "*.json"))
         {
             string id = Path.GetFileNameWithoutExtension(f);
-            if (IsSafeId(id)) ids.Add(id);
+            if (IsSafeId(id) && !IsSystemJsonId(id)) ids.Add(id);
         }
         return ids;
     }

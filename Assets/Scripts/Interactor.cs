@@ -25,7 +25,6 @@ public class Interactor : MonoBehaviour
     private RoomObject looked;       // объект, на который смотрим
     private RoomObject opened;       // объект, чью панель сейчас читаем
     private bool busy;               // идёт переход между комнатами
-    private float fade;              // 0 = прозрачно, 1 = чёрный экран
     private string toast;
     private float toastUntil;
 
@@ -80,7 +79,7 @@ public class Interactor : MonoBehaviour
 
         looked = null;
 
-        if (busy || RoomEditor.Active || Cursor.lockState != CursorLockMode.Locked) return;
+        if (busy || ServerLoadingUI.IsFullCoverActive || RoomEditor.Active || Cursor.lockState != CursorLockMode.Locked) return;
 
         // Луч из центра экрана. Берём первый объект на пути (стена или мебель перекроет картину).
         // Объект доступен, если он в пределах reach по горизонтали от игрока.
@@ -169,24 +168,27 @@ public class Interactor : MonoBehaviour
     {
         busy = true;
 
-        await FadeTo(1f);
+        string targetTitle = ResolveRoomTitle(target);
+        await ServerLoadingUI.FadeInCoverAsync(targetTitle, "Переход в зал...", fadeTime);
         bool ok = await loader.LoadRoom(target);
         if (!ok) ShowToast("Не удалось открыть комнату: " + target);
-        await FadeTo(0f);
+        await ServerLoadingUI.FadeOutCoverAsync(fadeTime);
 
         busy = false;
     }
 
-    async Task FadeTo(float targetValue)
+    static string ResolveRoomTitle(string targetId)
     {
-        float from = fade, t = 0f;
-        while (t < fadeTime)
+        if (string.IsNullOrWhiteSpace(targetId)) return "Загрузка зала";
+        List<RoomInfo> rooms = ContentStore.ListRooms();
+        foreach (RoomInfo r in rooms)
         {
-            t += Time.unscaledDeltaTime;
-            fade = Mathf.Lerp(from, targetValue, t / fadeTime);
-            await Task.Yield();
+            if (r == null) continue;
+            if (string.Equals(r.id, targetId, System.StringComparison.OrdinalIgnoreCase) ||
+                Session.MatchesRoomAlias(targetId, r.id, r.title))
+                return string.IsNullOrEmpty(r.title) ? r.id : r.title;
         }
-        fade = targetValue;
+        return targetId;
     }
 
     void ShowToast(string text)
@@ -218,6 +220,8 @@ public class Interactor : MonoBehaviour
 
     void OnGUI()
     {
+        if (ServerLoadingUI.IsFullCoverActive) return;
+
         EnsureStyles();
         float w = Screen.width, h = Screen.height;
         Texture2D white = Texture2D.whiteTexture;
@@ -293,12 +297,6 @@ public class Interactor : MonoBehaviour
         if (Time.unscaledTime < toastUntil)
             MuseumUITheme.DrawToastPill(w, h * 0.16f, toast);
 
-        // Затемнение рисуем последним, поверх всего
-        if (fade > 0.001f)
-        {
-            GUI.color = new Color(0f, 0f, 0f, fade);
-            GUI.DrawTexture(new Rect(0f, 0f, w, h), white);
-        }
         GUI.color = Color.white;
     }
 }

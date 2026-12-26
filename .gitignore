@@ -19,3 +19,6 @@
 # OS generated
 .DS_Store
 Thumbs.db
+
+# Local server override (generated/edited per machine)
+server_config.txt
