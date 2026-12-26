@@ -945,16 +945,32 @@ public partial class RoomEditor
                     if (!RequireRoomAccess()) return;
                     CloseMenu();
                     SpawnEntry(e);
-                }, canEdit);
+                }, canEdit, e.model);
             }
         }
     }
 
-    // Плитка: картинка (или цветной квадрат с буквой, пока превью рисуется) и название под ней
-    void DrawTile(Rect r, string title, Texture preview, Color accent, System.Action onClick, bool enabled = true)
+    static bool IsProtectedServerModel(string modelRelPath)
+    {
+        if (string.IsNullOrEmpty(modelRelPath)) return true;
+        string norm = modelRelPath.Replace('\\', '/');
+        return norm.EndsWith("/hall.glb", System.StringComparison.OrdinalIgnoreCase)
+            || norm.EndsWith("/Framed_Painting.glb", System.StringComparison.OrdinalIgnoreCase)
+            || norm.EndsWith("/Lectern_Book.glb", System.StringComparison.OrdinalIgnoreCase)
+            || norm.EndsWith("/Museum_Door.glb", System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Плитка: картинка (или цветной квадрат с буквой, пока превью рисуется) и название под ней.
+    // Для серверных .glb моделей у администратора в правом верхнем углу отображается кнопка удаления (× -> ?).
+    void DrawTile(Rect r, string title, Texture preview, Color accent, System.Action onClick, bool enabled = true, string deletableModelPath = null)
     {
         Texture2D white = Texture2D.whiteTexture;
-        bool hover = enabled && r.Contains(Event.current.mousePosition);
+        bool showDel = Session.IsAdmin && !filesBusy && !string.IsNullOrEmpty(deletableModelPath) && !IsProtectedServerModel(deletableModelPath);
+        string delKey = showDel ? ("tile_model:" + deletableModelPath) : null;
+        bool delConfirm = showDel && confirmDeleteFileKey == delKey;
+        Rect delRect = new Rect(r.xMax - (delConfirm ? 30f : 24f), r.y + 4f, delConfirm ? 26f : 20f, 20f);
+        bool overDel = showDel && delRect.Contains(Event.current.mousePosition);
+        bool hover = enabled && !overDel && r.Contains(Event.current.mousePosition);
 
         MuseumUITheme.DrawTileBackground(r, hover, enabled);
 
@@ -976,8 +992,31 @@ public partial class RoomEditor
 
         GUI.color = enabled ? Color.white : new Color(0.6f, 0.6f, 0.6f, 0.8f);
         GUI.Label(new Rect(r.x + 4f, img.yMax + 2f, r.width - 8f, 24f), title, tileTitleStyle);
+        GUI.color = Color.white;
 
-        if (GUI.Button(r, GUIContent.none, GUIStyle.none))
+        bool delClicked = false;
+        if (showDel)
+        {
+            if (GUI.Button(delRect, delConfirm ? "?" : "×", delConfirm ? MuseumUITheme.ButtonDanger : filterStyle))
+            {
+                delClicked = true;
+                string capturedPath = deletableModelPath;
+                string capturedTitle = title;
+                string capturedKey = delKey;
+                Defer(() =>
+                {
+                    if (confirmDeleteFileKey == capturedKey)
+                        _ = DeleteModelNowAsync(capturedPath);
+                    else
+                    {
+                        confirmDeleteFileKey = capturedKey;
+                        menuMessage = $"Нажмите «?» на плитке «{capturedTitle}», чтобы удалить файл {Path.GetFileName(capturedPath)} с сервера.";
+                    }
+                });
+            }
+        }
+
+        if (!delClicked && !overDel && GUI.Button(r, GUIContent.none, GUIStyle.none))
         {
             if (enabled) Defer(onClick);
             else Defer(() => menuMessage = Session.GetRoomAccessDeniedMessage(CurrentRoomTitle()));
@@ -1047,7 +1086,7 @@ public partial class RoomEditor
                         newRoomTitle = "";
                         newRoomId = "room_" + (roomList.Count + 1);
                         menuMessage = "";
-                    });
+                    }, true, m.model);
                 }
             }
         }

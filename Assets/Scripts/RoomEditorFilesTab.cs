@@ -211,6 +211,8 @@ public partial class RoomEditor
             if (this == null) return;
             if (res != null && res.ok)
             {
+                if (newRoomModel != null && string.Equals(newRoomModel.model, modelRelPath, StringComparison.OrdinalIgnoreCase))
+                    newRoomModel = null;
                 RefreshCatalog();
                 menuMessage = "3D-модель удалена с сервера: " + fn;
             }
