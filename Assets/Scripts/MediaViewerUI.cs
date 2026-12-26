@@ -228,15 +228,15 @@ public class MediaViewerUI : MonoBehaviour
         float h = Screen.height;
         float topOffset = MuseumAppUI.IsTopBarVisible ? MuseumAppUI.TopBarHeight : 0f;
 
-        GUI.color = new Color(0.05f, 0.06f, 0.08f, 0.68f);
+        GUI.color = new Color(0.03f, 0.04f, 0.06f, 0.80f);
         GUI.DrawTexture(new Rect(0f, topOffset, w, h - topOffset), Texture2D.whiteTexture);
         GUI.color = Color.white;
 
-        float pw = Mathf.Clamp(w * 0.82f, 640f, 1220f);
-        float ph = Mathf.Clamp((h - topOffset) * 0.84f, 440f, 780f);
+        float pw = Mathf.Clamp(w * 0.90f, 680f, 1480f);
+        float ph = Mathf.Clamp((h - topOffset) * 0.90f, 460f, 920f);
         Rect panel = new Rect((w - pw) * 0.5f, topOffset + (h - topOffset - ph) * 0.5f, pw, ph);
 
-        MuseumUITheme.DrawWoodPanel(panel, 0.99f, false);
+        MuseumUITheme.DrawWoodPanel(panel, 0.92f, false);
 
         float hdrH = 44f;
         Rect hdr = new Rect(panel.x + 1.5f, panel.y + 1.5f, panel.width - 3f, hdrH);

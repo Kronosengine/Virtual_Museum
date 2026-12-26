@@ -135,6 +135,9 @@ public partial class RoomEditor
         string s = fileNameWithoutExt ?? "";
         if (string.Equals(s, "Billiard_Table", StringComparison.OrdinalIgnoreCase)) return "Бильярдный стол";
         if (string.Equals(s, "Billiard_Cue_Rack", StringComparison.OrdinalIgnoreCase)) return "Стойка с киями";
+        if (string.Equals(s, "Museum_Door", StringComparison.OrdinalIgnoreCase)) return "Дверь (выход)";
+        if (string.Equals(s, "Lectern_Book", StringComparison.OrdinalIgnoreCase)) return "Кафедра с книгой";
+        if (string.Equals(s, "Framed_Painting", StringComparison.OrdinalIgnoreCase)) return "Картина в раме";
         if (s.StartsWith("Table_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(6);
         else if (s.StartsWith("Trophy_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(7);
         else if (s.StartsWith("Example_", StringComparison.OrdinalIgnoreCase)) s = s.Substring(8);
@@ -373,6 +376,42 @@ public partial class RoomEditor
             o.pos = V(p);
             o.rot = V(e.rot);
             o.scale = V(e.scale);
+
+            // Готовые умные пресеты E/F/C и масштаба для базовых музейных 3D-объектов (дверь, кафедра, картина в раме)
+            string baseLow = (e.baseId ?? "").ToLowerInvariant();
+            if (baseLow == "museum_door")
+            {
+                float s = Mathf.Clamp(loader.GetPlayerWorldHeight() * 0.64f, 1.0f, 4.0f);
+                o.type = "portal";
+                o.label = "Выход";
+                o.scale = new float[] { s, s, s };
+                o.interactionConfigured = true;
+                o.eEnabled = true;
+                o.eMode = "back";
+                o.fEnabled = false;
+                o.cEnabled = false;
+            }
+            else if (baseLow == "lectern_book")
+            {
+                o.type = "info";
+                o.label = "Кафедра с книгой";
+                o.info = "Нажмите I в режиме редактирования, чтобы ввести текст описания.";
+                o.interactionConfigured = true;
+                o.eEnabled = false;
+                o.fEnabled = true;
+                o.fType = "text";
+                o.cEnabled = false;
+            }
+            else if (baseLow == "framed_painting")
+            {
+                o.type = "portal";
+                o.label = "Картина";
+                o.interactionConfigured = true;
+                o.eEnabled = true;
+                o.eMode = "room";
+                o.fEnabled = false;
+                o.cEnabled = false;
+            }
 
             RoomObject ro = await loader.AddObject(o);
             if (this == null) return;
@@ -707,7 +746,7 @@ public partial class RoomEditor
         Rect panel = new Rect(w - pw - 16f, 62f, pw, h - 78f);
         menuInnerWidth = panel.width - 36f - 22f;   // минус поля и полоса прокрутки
 
-        MuseumUITheme.DrawWoodPanel(panel, 0.98f, true);
+        MuseumUITheme.DrawWoodPanel(panel, 0.90f, true);
 
         GUILayout.BeginArea(new Rect(panel.x + 18f, panel.y + 14f, panel.width - 36f, panel.height - 28f));
 

@@ -241,24 +241,24 @@ public class ServerLoadingUI : MonoBehaviour
 
                 Color col = Color.clear;
 
-                // Внешнее тёмное кольцо катушки с оранжевым сектором-меткой вращения
+                // Светлое серебристое кольцо катушки с сигнальным зелёным/оранжевым маркером
                 if (dist <= rOuter && dist >= rRingIn)
                 {
                     bool isMarker = ang < 1.15f;
-                    col = isMarker ? MuseumUITheme.TapeOrange : MuseumUITheme.CasingDark;
+                    col = isMarker ? MuseumUITheme.TapeGreen : MuseumUITheme.SonySilver;
                 }
                 // 3 радиальные спицы
                 else if (dist < rRingIn && dist > rHubOut)
                 {
                     float sector = (ang * 3f / (Mathf.PI * 2f)) % 1f;
-                    if (sector < 0.20f) col = MuseumUITheme.CasingDark;
+                    if (sector < 0.20f) col = MuseumUITheme.SonySilver;
                 }
                 // Внутренний зубчатый венец кассетной ступицы (6 зубцов)
                 else if (dist <= rHubOut && dist >= rHubIn)
                 {
                     float tooth = (ang * 6f / (Mathf.PI * 2f)) % 1f;
                     if (tooth < 0.52f || dist > rHubOut - 4f)
-                        col = MuseumUITheme.CasingDark;
+                        col = MuseumUITheme.SonySilver;
                 }
 
                 px[y * size + x] = col;
@@ -335,8 +335,8 @@ public class ServerLoadingUI : MonoBehaviour
                 if (i < lit)
                 {
                     Color sc = i < 5 ? MuseumUITheme.TapeRed
-                             : (i < 10 ? MuseumUITheme.TapeOrange
-                             : (i < 14 ? MuseumUITheme.TapeAmber : MuseumUITheme.TapeTeal));
+                             : (i < 10 ? MuseumUITheme.TapeAmber
+                             : (i < 14 ? MuseumUITheme.TapeGreen : MuseumUITheme.TapeBlue));
                     GUI.color = new Color(sc.r, sc.g, sc.b, coverAlpha);
                 }
                 else

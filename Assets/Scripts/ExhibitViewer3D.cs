@@ -1,16 +1,14 @@
 using System;
 using UnityEngine;
-using UnityEngine.Rendering;
 
-// Полноэкранный 3D-осмотр любого экспоната по клавише C:
-// Изолированная студийная камера (слой 30) рендерит живую 3D-модель в RenderTexture:
-// - ЛКМ + перетаскивание: вращение на 360° по горизонтали и вертикали
-// - Колёсико мыши: плавный зум
-// - R / кнопка: сброс ракурса, плюс опция мягкого автовращения
-// - Справа: название, автор и полное описание экспоната
+// Полноэкранный (edge-to-edge 100%) 3D-осмотр любого экспоната по клавише C:
+// - Живая 3D-сцена на весь экран (слой 30) с мягкой инерцией вращения и зума + ретро-голографическое кольцо-подиум
+// - Никаких тяжёлых модальных коробок: полупрозрачный минималистичный HUD поверх живого 3D
+// - Справа: складываемая полупрозрачная карточка с описанием и автором (можно скрыть в 1 клик)
+// - ЛКМ в любом месте экрана: вращение 360°, Колёсико: плавный зум, R: сброс, C / Esc: выход
 public class ExhibitViewer3D : MonoBehaviour
 {
-    private const int StudioLayer = 30; // отдельный слой (31 занят PreviewRenderer)
+    private const int StudioLayer = 30;
 
     private static ExhibitViewer3D instance;
 
@@ -20,6 +18,7 @@ public class ExhibitViewer3D : MonoBehaviour
     private bool active;
     private Transform studioRoot;
     private Transform pivot;
+    private Transform turntableRing;
     private Camera studioCam;
     private RenderTexture rt;
     private GameObject clonedModel;
@@ -27,17 +26,18 @@ public class ExhibitViewer3D : MonoBehaviour
     private string exhibitTitle = "";
     private string exhibitAuthor = "";
     private string exhibitDesc = "";
+    private bool showInfoDrawer = true;
     private Vector2 descScroll;
 
-    private float yaw = -28f;
-    private float pitch = 16f;
-    private float distance = 2.65f;
-    private bool autoRotate = false;
+    private float yaw = -28f, targetYaw = -28f;
+    private float pitch = 15f, targetPitch = 15f;
+    private float distance = 3.1f, targetDistance = 3.1f;
+    private bool autoRotate = true;
     private bool dragging;
     private Vector2 lastMouse;
-    private Rect viewportRect;
+    private Rect infoDrawerRect;
 
-    private GUIStyle titleStyle, authorStyle, hintStyle;
+    private GUIStyle bigTitleStyle, tagStyle, authorStyle, dockHintStyle;
 
     static ExhibitViewer3D EnsureInstance()
     {
@@ -66,17 +66,73 @@ public class ExhibitViewer3D : MonoBehaviour
         studioCam = camGo.AddComponent<Camera>();
         studioCam.enabled = false;
         studioCam.clearFlags = CameraClearFlags.SolidColor;
-        studioCam.backgroundColor = new Color(0.145f, 0.155f, 0.175f, 1f);
+        studioCam.backgroundColor = new Color(0.068f, 0.078f, 0.102f, 1f);
         studioCam.cullingMask = 1 << StudioLayer;
-        studioCam.fieldOfView = 32f;
+        studioCam.fieldOfView = 30f;
         studioCam.nearClipPlane = 0.05f;
-        studioCam.farClipPlane = 50f;
+        studioCam.farClipPlane = 60f;
         studioCam.allowHDR = true;
 
-        // 3-точечный студийный свет только на слой 30
-        MakeStudioLight("KeyLight", Quaternion.Euler(36f, -38f, 0f), new Color(1.0f, 0.96f, 0.90f), 1.35f);
-        MakeStudioLight("FillLight", Quaternion.Euler(22f, 130f, 0f), new Color(0.84f, 0.90f, 1.0f), 0.65f);
-        MakeStudioLight("RimLight", Quaternion.Euler(-18f, 170f, 0f), new Color(1.0f, 0.85f, 0.68f), 0.75f);
+        // 3-точечный студийный свет (только на слой 30)
+        MakeStudioLight("KeyLight", Quaternion.Euler(34f, -38f, 0f), new Color(1.0f, 0.96f, 0.90f), 1.40f);
+        MakeStudioLight("FillLight", Quaternion.Euler(20f, 128f, 0f), new Color(0.78f, 0.88f, 1.0f), 0.72f);
+        MakeStudioLight("RimLight", Quaternion.Euler(-16f, 165f, 0f), new Color(1.0f, 0.84f, 0.65f), 0.85f);
+
+        // Тонкое техническое кольцо-подиум (эстетика MSX / Sony wireframe display) под объектом
+        BuildTurntableRing();
+    }
+
+    void BuildTurntableRing()
+    {
+        GameObject ringGo = new GameObject("StudioTurntableRing");
+        ringGo.transform.SetParent(studioRoot, false);
+        ringGo.transform.localPosition = new Vector3(0f, -1.08f, 0f);
+        turntableRing = ringGo.transform;
+
+        Material lineMat = new Material(Shader.Find("Sprites/Default"));
+        AddRingLine(ringGo.transform, "OuterRing", 1.32f, 72, new Color(0.92f, 0.90f, 0.84f, 0.24f), 0.012f, lineMat);
+        AddRingLine(ringGo.transform, "InnerRing", 0.96f, 64, new Color(0.29f, 0.58f, 0.86f, 0.28f), 0.008f, lineMat);
+
+        // 4 короткие градусные засечки по сторонам света
+        for (int i = 0; i < 4; i++)
+        {
+            float ang = i * Mathf.PI * 0.5f;
+            GameObject tick = new GameObject("Tick_" + i);
+            tick.transform.SetParent(ringGo.transform, false);
+            LineRenderer lr = tick.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.positionCount = 2;
+            lr.startWidth = 0.012f;
+            lr.endWidth = 0.012f;
+            lr.sharedMaterial = lineMat;
+            Color tc = i == 0 ? MuseumUITheme.TapeGreen : new Color(0.92f, 0.90f, 0.84f, 0.35f);
+            lr.startColor = tc;
+            lr.endColor = tc;
+            lr.SetPosition(0, new Vector3(Mathf.Cos(ang) * 1.24f, 0f, Mathf.Sin(ang) * 1.24f));
+            lr.SetPosition(1, new Vector3(Mathf.Cos(ang) * 1.44f, 0f, Mathf.Sin(ang) * 1.44f));
+        }
+
+        SetLayerRecursive(ringGo.transform, StudioLayer);
+    }
+
+    static void AddRingLine(Transform parent, string name, float radius, int segs, Color col, float width, Material mat)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        LineRenderer lr = go.AddComponent<LineRenderer>();
+        lr.useWorldSpace = false;
+        lr.loop = true;
+        lr.positionCount = segs;
+        lr.startWidth = width;
+        lr.endWidth = width;
+        lr.sharedMaterial = mat;
+        lr.startColor = col;
+        lr.endColor = col;
+        for (int i = 0; i < segs; i++)
+        {
+            float a = ((float)i / segs) * Mathf.PI * 2f;
+            lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+        }
     }
 
     void MakeStudioLight(string name, Quaternion rot, Color col, float intensity)
@@ -95,8 +151,7 @@ public class ExhibitViewer3D : MonoBehaviour
     public static void Open(RoomObject target, string resolvedDescription)
     {
         if (target == null) return;
-        ExhibitViewer3D v = EnsureInstance();
-        v.OpenInternal(target, resolvedDescription);
+        EnsureInstance().OpenInternal(target, resolvedDescription);
     }
 
     public static void Close(bool relockCursor = true)
@@ -114,9 +169,9 @@ public class ExhibitViewer3D : MonoBehaviour
         exhibitTitle = d != null && !string.IsNullOrEmpty(d.label) ? d.label : (d != null && !string.IsNullOrEmpty(d.id) ? d.id : target.name);
         exhibitAuthor = d != null ? (d.author ?? "") : "";
         exhibitDesc = resolvedDescription ?? "";
+        showInfoDrawer = !string.IsNullOrWhiteSpace(exhibitDesc) || !string.IsNullOrWhiteSpace(exhibitAuthor);
         descScroll = Vector2.zero;
 
-        // Клонируем визуальную иерархию экспоната
         clonedModel = Instantiate(target.gameObject);
         clonedModel.name = "InspectedExhibitClone";
         clonedModel.transform.SetParent(pivot, false);
@@ -124,7 +179,6 @@ public class ExhibitViewer3D : MonoBehaviour
         clonedModel.transform.localRotation = Quaternion.identity;
         clonedModel.transform.localScale = Vector3.one;
 
-        // Удаляем интерактивные/физические компоненты у клона (оставляем чистую геометрию)
         foreach (Collider c in clonedModel.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
         foreach (Light l in clonedModel.GetComponentsInChildren<Light>(true)) DestroyImmediate(l);
         foreach (Camera c in clonedModel.GetComponentsInChildren<Camera>(true)) DestroyImmediate(c);
@@ -135,29 +189,31 @@ public class ExhibitViewer3D : MonoBehaviour
 
         SetLayerRecursive(clonedModel.transform, StudioLayer);
 
-        // Нормализуем масштаб и центрируем по реальным границам рендереров
+        float bottomY = -1.0f;
         Renderer[] rs = clonedModel.GetComponentsInChildren<Renderer>(true);
         if (rs.Length > 0)
         {
             Bounds b = rs[0].bounds;
             for (int i = 1; i < rs.Length; i++)
-            {
                 if (rs[i] != null) b.Encapsulate(rs[i].bounds);
-            }
+
             float radius = Mathf.Max(b.extents.magnitude, 0.05f);
-            float scaleFactor = 1.05f / radius;
+            float scaleFactor = 1.12f / radius;
             clonedModel.transform.localScale = Vector3.one * scaleFactor;
 
-            // Пересчитываем центр после масштабирования и совмещаем с pivot
             Bounds b2 = rs[0].bounds;
             for (int i = 1; i < rs.Length; i++)
                 if (rs[i] != null) b2.Encapsulate(rs[i].bounds);
+
             Vector3 offset = pivot.position - b2.center;
             clonedModel.transform.position += offset;
+            bottomY = (b2.min.y + offset.y) - pivot.position.y - 0.08f;
         }
+        if (turntableRing != null)
+            turntableRing.localPosition = new Vector3(0f, Mathf.Clamp(bottomY, -1.25f, -0.35f), 0f);
 
-        EnsureRenderTexture(960, 760);
-        ResetCamera();
+        EnsureRenderTexture(Screen.width, Screen.height);
+        ResetCamera(true);
         active = true;
         dragging = false;
         Cursor.lockState = CursorLockMode.None;
@@ -178,17 +234,23 @@ public class ExhibitViewer3D : MonoBehaviour
         }
     }
 
-    void ResetCamera()
+    void ResetCamera(bool instant = false)
     {
-        yaw = -28f;
-        pitch = 16f;
-        distance = 3.2f;
+        targetYaw = -28f;
+        targetPitch = 14f;
+        targetDistance = 3.25f;
+        if (instant)
+        {
+            yaw = targetYaw;
+            pitch = targetPitch;
+            distance = targetDistance;
+        }
     }
 
     void EnsureRenderTexture(int w, int h)
     {
-        w = Mathf.Clamp(w, 320, 1440);
-        h = Mathf.Clamp(h, 240, 1080);
+        w = Mathf.Clamp(w, 640, 2560);
+        h = Mathf.Clamp(h, 360, 1440);
         if (rt != null && rt.width == w && rt.height == h) return;
         if (rt != null)
         {
@@ -241,18 +303,26 @@ public class ExhibitViewer3D : MonoBehaviour
             return;
         }
         if (Input.GetKeyDown(KeyCode.R))
-            ResetCamera();
+            ResetCamera(false);
 
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         if (autoRotate && !dragging)
-            yaw += 24f * Time.unscaledDeltaTime;
+            targetYaw += 16f * dt;
 
-        // Обновляем позицию камеры по орбите и рендерим кадр
+        // Плавная инерция вращения и зума
+        float k = 1f - Mathf.Exp(-11f * dt);
+        yaw = Mathf.Lerp(yaw, targetYaw, k);
+        pitch = Mathf.Lerp(pitch, targetPitch, k);
+        distance = Mathf.Lerp(distance, targetDistance, k);
+
         if (studioCam != null && pivot != null && rt != null)
         {
+            // Лёгкий сдвиг центра влево, если открыта боковая карточка описания — предмет идеально сбалансирован в кадре!
+            float horizShift = (showInfoDrawer && HasInfoContent()) ? 0.34f : 0f;
             Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
-            Vector3 offset = rot * (Vector3.back * distance);
-            studioCam.transform.position = pivot.position + offset;
-            studioCam.transform.LookAt(pivot.position);
+            Vector3 lookTarget = pivot.position + (rot * Vector3.right) * horizShift;
+            studioCam.transform.position = lookTarget + rot * (Vector3.back * distance);
+            studioCam.transform.LookAt(lookTarget);
 
             studioCam.targetTexture = rt;
             studioCam.Render();
@@ -260,14 +330,24 @@ public class ExhibitViewer3D : MonoBehaviour
         }
     }
 
+    bool HasInfoContent() => !string.IsNullOrWhiteSpace(exhibitDesc) || !string.IsNullOrWhiteSpace(exhibitAuthor);
+
     void EnsureStyles()
     {
         MuseumUITheme.EnsureInitialized();
-        if (titleStyle != null) return;
+        if (bigTitleStyle != null) return;
 
-        titleStyle = new GUIStyle(MuseumUITheme.ParchmentTitle) { fontSize = 18 };
-        authorStyle = new GUIStyle(MuseumUITheme.HeaderBrass) { fontSize = 13 };
-        hintStyle = new GUIStyle(MuseumUITheme.SmallCream) { fontSize = 12, alignment = TextAnchor.MiddleLeft };
+        bigTitleStyle = new GUIStyle(GUI.skin.label)
+        {
+            font = MuseumUITheme.SansBoldFont ?? MuseumUITheme.MonoBoldFont,
+            fontSize = 26,
+            wordWrap = true
+        };
+        bigTitleStyle.normal.textColor = MuseumUITheme.IvoryText;
+
+        tagStyle = new GUIStyle(MuseumUITheme.HeaderBrass) { fontSize = 12 };
+        authorStyle = new GUIStyle(MuseumUITheme.TopBarLabel) { fontSize = 14 };
+        dockHintStyle = new GUIStyle(MuseumUITheme.TopBarLabel) { fontSize = 12, alignment = TextAnchor.MiddleLeft };
     }
 
     void OnGUI()
@@ -278,52 +358,29 @@ public class ExhibitViewer3D : MonoBehaviour
 
         float w = Screen.width;
         float h = Screen.height;
-        float topOffset = MuseumAppUI.IsTopBarVisible ? MuseumAppUI.TopBarHeight : 0f;
+        EnsureRenderTexture((int)w, (int)h);
 
-        // Затемнение позади студийного окна
-        GUI.color = new Color(0.05f, 0.06f, 0.08f, 0.62f);
-        GUI.DrawTexture(new Rect(0f, topOffset, w, h - topOffset), Texture2D.whiteTexture);
-        GUI.color = Color.white;
+        // 1. Полноэкранный живой 3D-рендер edge-to-edge (на 100% экрана!)
+        Rect full = new Rect(0f, 0f, w, h);
+        if (rt != null)
+            GUI.DrawTexture(full, rt, ScaleMode.StretchToFill, false);
 
-        float pw = Mathf.Clamp(w * 0.84f, 700f, 1240f);
-        float ph = Mathf.Clamp((h - topOffset) * 0.84f, 460f, 780f);
-        Rect panel = new Rect((w - pw) * 0.5f, topOffset + (h - topOffset - ph) * 0.5f, pw, ph);
+        // 2. События вращения/зума по всему экрану (кроме правой карточки описания)
+        bool hasInfo = HasInfoContent();
+        float drawerW = Mathf.Clamp(w * 0.26f, 300f, 400f);
+        infoDrawerRect = (hasInfo && showInfoDrawer)
+            ? new Rect(w - drawerW - 24f, 84f, drawerW, h - 168f)
+            : Rect.zero;
 
-        MuseumUITheme.DrawWoodPanel(panel, 0.99f, false);
-
-        // Тёмная шапка + кассетная нить
-        float hdrH = 44f;
-        Rect hdr = new Rect(panel.x + 1.5f, panel.y + 1.5f, panel.width - 3f, hdrH);
-        GUI.color = MuseumUITheme.CasingDark;
-        GUI.DrawTexture(hdr, Texture2D.whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(hdr.x + 18f, hdr.y, hdr.width - 100f, hdr.height), "3D-ОСМОТР ЭКСПОНАТА // " + exhibitTitle.ToUpperInvariant(), titleStyle);
-
-        if (GUI.Button(new Rect(panel.xMax - 40f, panel.y + 8f, 30f, 30f), "✕", MuseumUITheme.ButtonDanger))
-        {
-            CloseInternal(true);
-            return;
-        }
-        MuseumUITheme.DrawCassetteRibbon(new Rect(hdr.x, hdr.yMax, hdr.width, 3f), 1f);
-
-        // Левая 64% область — живой 3D-просмотр
-        float pad = 16f;
-        float bodyY = hdr.yMax + 14f;
-        float bodyH = panel.yMax - bodyY - 52f;
-        bool hasRightPanel = !string.IsNullOrWhiteSpace(exhibitDesc) || !string.IsNullOrWhiteSpace(exhibitAuthor);
-        float vpW = hasRightPanel ? (panel.width - pad * 3f) * 0.65f : (panel.width - pad * 2f);
-        viewportRect = new Rect(panel.x + pad, bodyY, vpW, bodyH);
-
-        // Подгоняем размер RenderTexture под пропорции вьюпорта
-        int rtW = Mathf.RoundToInt(Mathf.Clamp(viewportRect.width, 400f, 1200f));
-        int rtH = Mathf.RoundToInt(Mathf.Clamp(viewportRect.height, 300f, 900f));
-        EnsureRenderTexture(rtW, rtH);
-
-        // Обработка вращения мышью и зума колёсиком строго внутри 3D-области
         Event e = Event.current;
-        if (e.type == EventType.MouseDown && e.button == 0 && viewportRect.Contains(e.mousePosition))
+        bool overDrawer = hasInfo && showInfoDrawer && infoDrawerRect.Contains(e.mousePosition);
+        bool overBottomDock = e.mousePosition.y > h - 78f;
+        bool overTopRight = e.mousePosition.y < 76f && e.mousePosition.x > w - 240f;
+
+        if (e.type == EventType.MouseDown && e.button == 0 && !overDrawer && !overBottomDock && !overTopRight)
         {
             dragging = true;
+            autoRotate = false;
             lastMouse = e.mousePosition;
             e.Use();
         }
@@ -335,59 +392,75 @@ public class ExhibitViewer3D : MonoBehaviour
         {
             Vector2 delta = e.mousePosition - lastMouse;
             lastMouse = e.mousePosition;
-            yaw += delta.x * 0.55f;
-            pitch = Mathf.Clamp(pitch + delta.y * 0.45f, -75f, 75f);
+            targetYaw += delta.x * 0.52f;
+            targetPitch = Mathf.Clamp(targetPitch + delta.y * 0.42f, -72f, 72f);
             e.Use();
         }
-        else if (e.type == EventType.ScrollWheel && viewportRect.Contains(e.mousePosition))
+        else if (e.type == EventType.ScrollWheel && !overDrawer)
         {
-            distance = Mathf.Clamp(distance + e.delta.y * 0.14f, 1.35f, 5.2f);
+            targetDistance = Mathf.Clamp(targetDistance + e.delta.y * 0.16f, 1.35f, 5.6f);
             e.Use();
         }
 
-        if (rt != null)
-            GUI.DrawTexture(viewportRect, rt, ScaleMode.StretchToFill, false);
-        MuseumUITheme.DrawOutline(viewportRect, 1.5f, MuseumUITheme.CasingDark);
+        // 3. Лёгкий плавающий заголовок сверху слева (без тяжёлых коробок!)
+        float topY = MuseumAppUI.IsTopBarVisible ? (MuseumAppUI.TopBarHeight + 18f) : 24f;
+        MuseumUITheme.DrawCassetteRibbon(new Rect(28f, topY, 64f, 3f), 0.95f);
+        GUI.Label(new Rect(28f, topY + 8f, 340f, 18f), "3D-ОСМОТР ЭКСПОНАТА  //  STUDIO VIEW", tagStyle);
+        GUI.Label(new Rect(28f, topY + 28f, Mathf.Min(640f, w - 300f), 36f), exhibitTitle, bigTitleStyle);
+        if (!string.IsNullOrWhiteSpace(exhibitAuthor))
+            GUI.Label(new Rect(28f, topY + 64f, 420f, 22f), "АВТОР: " + exhibitAuthor, authorStyle);
 
-        // Тонкий технический оверлей ракурса в углу вьюпорта
-        GUI.color = new Color(MuseumUITheme.CasingDark.r, MuseumUITheme.CasingDark.g, MuseumUITheme.CasingDark.b, 0.78f);
-        Rect tagR = new Rect(viewportRect.x + 10f, viewportRect.yMax - 28f, 210f, 20f);
-        GUI.DrawTexture(tagR, Texture2D.whiteTexture);
-        GUI.color = Color.white;
-        GUIStyle miniTag = new GUIStyle(MuseumUITheme.TopBarLabel) { fontSize = 11, alignment = TextAnchor.MiddleCenter };
-        GUI.Label(tagR, $"YAW {Mathf.RoundToInt(yaw)}° · ZOOM {(3.2f / distance):0.0}x", miniTag);
-
-        // Правая 35% область — карточка описания
-        if (hasRightPanel)
+        // 4. Кнопка «Закрыть» сверху справа
+        if (GUI.Button(new Rect(w - 178f, topY, 150f, 36f), "✕ ЗАКРЫТЬ (C)", MuseumUITheme.ButtonDanger))
         {
-            Rect infoR = new Rect(viewportRect.xMax + pad, bodyY, panel.xMax - viewportRect.xMax - pad * 2f, bodyH);
-            MuseumUITheme.DrawSubCard(infoR, 0.92f);
+            CloseInternal(true);
+            return;
+        }
 
-            GUILayout.BeginArea(new Rect(infoR.x + 14f, infoR.y + 12f, infoR.width - 28f, infoR.height - 24f));
-            GUILayout.Label(exhibitTitle, MuseumUITheme.TitleGold);
+        // 5. Полупрозрачная боковая карточка описания справа (складывается в 1 клик!)
+        if (hasInfo && showInfoDrawer)
+        {
+            MuseumUITheme.DrawWoodPanel(infoDrawerRect, 0.78f, true);
+            GUILayout.BeginArea(new Rect(infoDrawerRect.x + 18f, infoDrawerRect.y + 16f, infoDrawerRect.width - 36f, infoDrawerRect.height - 32f));
+            GUILayout.Label("ИНФОРМАЦИЯ ОБ ЭКСПОНАТЕ", MuseumUITheme.HeaderBrass);
             if (!string.IsNullOrWhiteSpace(exhibitAuthor))
             {
                 GUILayout.Space(4f);
-                GUILayout.Label("АВТОР: " + exhibitAuthor, authorStyle);
+                GUILayout.Label("Автор: " + exhibitAuthor, MuseumUITheme.SmallCream);
             }
             GUILayout.Space(8f);
             descScroll = GUILayout.BeginScrollView(descScroll, GUILayout.ExpandHeight(true));
-            GUILayout.Label(string.IsNullOrWhiteSpace(exhibitDesc) ? "Описание экспоната не задано." : exhibitDesc, MuseumUITheme.BodyCream);
+            GUILayout.Label(string.IsNullOrWhiteSpace(exhibitDesc) ? "Описание отсутствует." : exhibitDesc, MuseumUITheme.BodyCream);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
 
-        // Нижняя строка управления
-        float footY = panel.yMax - 42f;
-        GUI.Label(new Rect(panel.x + pad, footY, panel.width - 340f, 32f),
-            "ЛКМ — вращать 360°  ·  Колесо — зум  ·  R — сброс  ·  C / Esc — закрыть", hintStyle);
+        // 6. Компактная плавающая нижняя панель управления по центру
+        float dockW = hasInfo ? 690f : 560f;
+        dockW = Mathf.Min(dockW, w - 32f);
+        Rect dock = new Rect((w - dockW) * 0.5f, h - 62f, dockW, 44f);
+        MuseumUITheme.DrawWoodPanel(dock, 0.82f, false);
 
-        Rect rAuto = new Rect(panel.xMax - 310f, footY, 146f, 30f);
-        if (GUI.Button(rAuto, autoRotate ? "■ АВТОВРАЩ.: ВКЛ" : "▸ АВТОВРАЩ.", autoRotate ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall))
+        float x = dock.x + 14f;
+        float by = dock.y + 7f;
+        float zoomMul = 3.25f / Mathf.Max(distance, 0.1f);
+        GUI.Label(new Rect(x, dock.y + 4f, 260f, 36f), $"ЛКМ — вращать  ·  Колесо — зум ({zoomMul:0.0}x)", dockHintStyle);
+
+        float rx = dock.xMax - 12f;
+        if (hasInfo)
+        {
+            rx -= 126f;
+            if (GUI.Button(new Rect(rx, by, 126f, 30f), showInfoDrawer ? "СКРЫТЬ ТЕКСТ" : "ПОКАЗАТЬ ТЕКСТ", showInfoDrawer ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall))
+                showInfoDrawer = !showInfoDrawer;
+            rx -= 8f;
+        }
+        rx -= 104f;
+        if (GUI.Button(new Rect(rx, by, 104f, 30f), "СБРОС (R)", MuseumUITheme.ButtonSmall))
+            ResetCamera(false);
+        rx -= 8f;
+
+        rx -= 136f;
+        if (GUI.Button(new Rect(rx, by, 136f, 30f), autoRotate ? "■ ВРАЩ.: ВКЛ" : "▸ АВТОВРАЩ.", autoRotate ? MuseumUITheme.ButtonFilterActive : MuseumUITheme.ButtonSmall))
             autoRotate = !autoRotate;
-
-        Rect rReset = new Rect(panel.xMax - 156f, footY, 140f, 30f);
-        if (GUI.Button(rReset, "СБРОС РАКУРСА", MuseumUITheme.ButtonSmall))
-            ResetCamera();
     }
 }

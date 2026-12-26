@@ -934,7 +934,7 @@ public partial class RoomEditor : MonoBehaviour
                     boldStyle.CalcSize(new GUIContent(titleText)).x,
                     smallCenter.CalcSize(new GUIContent(subText)).x) + 48f, 260f, 580f);
                 Rect box = new Rect((w - bw) * 0.5f, h * 0.5f + 22f, bw, 62f);
-                MuseumUITheme.DrawWoodPanel(box, 0.96f, true);
+                MuseumUITheme.DrawWoodPanel(box, 0.90f, true);
                 GUIStyle centerTitle = new GUIStyle(boldStyle) { alignment = TextAnchor.MiddleCenter };
                 GUI.Label(new Rect(box.x + 12f, box.y + 6f, box.width - 24f, 28f), titleText, centerTitle);
                 GUI.Label(new Rect(box.x + 12f, box.y + 34f, box.width - 24f, 22f), subText, smallCenter);
@@ -964,7 +964,7 @@ public partial class RoomEditor : MonoBehaviour
             string sub = "Tab — каталог   ·   I — свойства объекта (E/F/C)   ·   H — подсказки   ·   F2 — выход";
             float hh = smallStyle.CalcHeight(new GUIContent(head), pw - 32f);
             Rect small = new Rect(16f, 62f, pw, hh + 38f);
-            MuseumUITheme.DrawWoodPanel(small, 0.96f, true);
+            MuseumUITheme.DrawWoodPanel(small, 0.88f, true);
             Color prevC = GUI.contentColor;
             GUI.contentColor = (!canEdit || dirty) ? MuseumUITheme.AccentWarn : MuseumUITheme.InkBlack;
             GUI.Label(new Rect(small.x + 16f, small.y + 10f, pw - 32f, hh + 2f), head, smallStyle);
@@ -994,7 +994,7 @@ public partial class RoomEditor : MonoBehaviour
         float hSel = labelStyle.CalcHeight(new GUIContent(sel), panel.width - 36f);
         panel.height = 18f + 30f + 26f + (dirty ? 26f : 0f) + 12f + hHints + 16f + hSel + 16f;
 
-        MuseumUITheme.DrawWoodPanel(panel, 0.97f, true);
+        MuseumUITheme.DrawWoodPanel(panel, 0.90f, true);
 
         float y = panel.y + 14f;
         GUI.Label(new Rect(panel.x + 18f, y, panel.width - 36f, 30f), "РЕДАКТИРОВАНИЕ // " + Session.RoleLabel.ToUpperInvariant(), boldStyle);
@@ -1023,7 +1023,7 @@ public partial class RoomEditor : MonoBehaviour
         float bw = Mathf.Clamp(w * 0.56f, 540f, 760f);
         float bh = 104f;
         Rect r = new Rect((w - bw) * 0.5f, 64f, bw, bh);
-        MuseumUITheme.DrawWoodPanel(r, 0.97f, true);
+        MuseumUITheme.DrawWoodPanel(r, 0.90f, true);
 
         Bounds b;
         string sizeStr = loader != null && loader.TryGetRoomModelBounds(out b)

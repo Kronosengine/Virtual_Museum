@@ -551,6 +551,14 @@ public class RoomLoader : MonoBehaviour
         }
         loadedModels.Add(gltf);
 
+        // Если для 3D-модели (например Framed_Painting.glb) задана картинка — натягиваем её на полотно Painting_Canvas
+        if (!string.IsNullOrEmpty(o.image))
+        {
+            Texture2D tex = await LoadTexture(o.image);
+            if (root == null || go == null) return true;
+            if (tex != null) ApplyTextureToObject(go.transform, tex, ParseColor(o.color), false);
+        }
+
         AddColliderFromBounds(go);            // считаем границы, пока трансформ единичный
         ApplyTransform(go.transform, o);
         AttachSpecialModelComponents(go, o.model);
@@ -950,6 +958,7 @@ public class RoomLoader : MonoBehaviour
         {
             if (ro == null || ro.data == null) continue;
             ObjectData o = ro.data;
+            if (!string.IsNullOrEmpty(o.model)) continue; // настоящую 3D-дверь (Museum_Door.glb) не трогаем
             if (!string.Equals(o.type, "portal", System.StringComparison.OrdinalIgnoreCase)) continue;
             if (!string.Equals(o.id, "exit", System.StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(o.id, "exit_to_hall", System.StringComparison.OrdinalIgnoreCase)) continue;
@@ -1037,26 +1046,66 @@ public class RoomLoader : MonoBehaviour
         return targetPos;
     }
 
-    // Мгновенно обновляет картинку на объекте-примитиве прямо в сцене (без перезагрузки комнаты)
+    // Ищет поверхность холста/экрана внутри 3D-модели (например Painting_Canvas в Framed_Painting.glb)
+    public static Renderer FindCanvasRenderer(Transform root, bool allowFallbackToAny = false)
+    {
+        if (root == null) return null;
+        Renderer[] rs = root.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer r in rs)
+        {
+            if (r == null) continue;
+            string n = r.name.ToLowerInvariant();
+            if (n.Contains("painting_canvas") || n.Contains("canvas") || n.Contains("picture") || n.Contains("screen"))
+                return r;
+        }
+        return (allowFallbackToAny && rs.Length > 0) ? rs[0] : null;
+    }
+
+    // Можно ли менять картинку на поверхности объекта в инспекторе (примитив или 3D-картина с полотном Painting_Canvas)
+    public static bool HasEditableImageSurface(RoomObject ro)
+    {
+        if (ro == null || ro.data == null || !string.IsNullOrEmpty(ro.data.anchor)) return false;
+        if (string.IsNullOrEmpty(ro.data.model))
+            return (ro.data.shape ?? "").ToLowerInvariant() != "none";
+        return FindCanvasRenderer(ro.transform, false) != null;
+    }
+
+    static bool ApplyTextureToObject(Transform root, Texture2D tex, Color fallbackColor, bool allowFallbackToAny)
+    {
+        Renderer r = FindCanvasRenderer(root, allowFallbackToAny);
+        if (r == null) return false;
+
+        Material mat = r.material;
+        if (mat == null) return false;
+
+        if (mat.HasProperty("baseColorTexture"))
+        {
+            mat.SetTexture("baseColorTexture", tex);
+            if (mat.HasProperty("baseColorFactor"))
+                mat.SetColor("baseColorFactor", tex != null ? Color.white : fallbackColor);
+        }
+        if (mat.HasProperty("_MainTex"))
+        {
+            mat.mainTexture = tex;
+            if (mat.HasProperty("_Color"))
+                mat.color = tex != null ? Color.white : fallbackColor;
+        }
+        return true;
+    }
+
+    // Мгновенно обновляет картинку на объекте (как на примитиве, так и на 3D-картине Framed_Painting.glb) без перезагрузки зала
     public async Task<bool> ApplyObjectImageAsync(RoomObject ro, string imagePath)
     {
         if (ro == null || ro.data == null) return false;
         ro.data.image = imagePath ?? "";
-        Renderer r = ro.GetComponentInChildren<Renderer>();
-        if (r == null) return false;
+        bool isPrimitive = string.IsNullOrEmpty(ro.data.model);
 
         if (string.IsNullOrEmpty(imagePath))
-        {
-            r.material.mainTexture = null;
-            r.material.color = ParseColor(ro.data.color);
-            return true;
-        }
+            return ApplyTextureToObject(ro.transform, null, ParseColor(ro.data.color), isPrimitive);
 
         Texture2D tex = await MediaStore.LoadImageAsync(imagePath);
         if (this == null || ro == null || tex == null) return false;
-        r.material.mainTexture = tex;
-        r.material.color = Color.white;
-        return true;
+        return ApplyTextureToObject(ro.transform, tex, ParseColor(ro.data.color), isPrimitive);
     }
 
     // Добавляет новый объект в текущую комнату (и в данные, и в сцену) и возвращает его

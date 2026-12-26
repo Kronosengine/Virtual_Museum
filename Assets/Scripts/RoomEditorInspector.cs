@@ -145,7 +145,7 @@ public partial class RoomEditor
         float topY = MuseumAppUI.IsTopBarVisible ? 62f : 16f;
         Rect panel = new Rect(w - pw - 16f, topY, pw, h - topY - 16f);
 
-        MuseumUITheme.DrawWoodPanel(panel, 0.99f, false);
+        MuseumUITheme.DrawWoodPanel(panel, 0.91f, false);
 
         // Тёмная шапка инспектора + 4-цветная полоса
         float hdrH = 42f;
@@ -226,8 +226,8 @@ public partial class RoomEditor
         string newAuthor = GUILayout.TextField(d.author ?? "", 100, fieldStyle, GUILayout.Height(32f));
         if (newAuthor != (d.author ?? "")) { d.author = newAuthor; MarkDirty(); }
 
-        // Если это примитив/картина (без .glb-модели и не невидимая зона) — даём сменить картинку на поверхности
-        if (string.IsNullOrEmpty(d.model) && string.IsNullOrEmpty(d.anchor) && (d.shape ?? "").ToLowerInvariant() != "none")
+        // Если у объекта есть редактируемая поверхность (примитив или 3D-картина с Painting_Canvas) — даём сменить картинку
+        if (RoomLoader.HasEditableImageSurface(selected))
         {
             GUILayout.Space(6f);
             GUILayout.BeginHorizontal();
@@ -331,7 +331,7 @@ public partial class RoomEditor
                     GUI.enabled = !isHere;
                     GUIStyle st = isTarget ? MuseumUITheme.ButtonFilterActive : filterStyle;
                     Color prevBg = GUI.color;
-                    if (!hasExit && !isHere) GUI.color = new Color(1f, 0.86f, 0.84f, 1f);
+                    if (!hasExit && !isHere) GUI.color = new Color(1f, 0.65f, 0.58f, 1f);
                     if (GUILayout.Button(btnTxt, st, GUILayout.Height(28f)))
                     {
                         RoomInfo captured = r;

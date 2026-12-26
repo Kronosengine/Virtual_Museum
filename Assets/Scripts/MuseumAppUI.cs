@@ -962,7 +962,7 @@ public class MuseumAppUI : MonoBehaviour
                 Defer(() => accountDropdownOpen = false);
         }
 
-        MuseumUITheme.DrawWoodPanel(dropdownRect, 0.99f, true);
+        MuseumUITheme.DrawWoodPanel(dropdownRect, 0.92f, true);
         GUILayout.BeginArea(new Rect(dropdownRect.x + 14f, dropdownRect.y + 12f, dropdownRect.width - 28f, dropdownRect.height - 24f));
 
         User u = GetUserData.UserData;
@@ -1049,7 +1049,7 @@ public class MuseumAppUI : MonoBehaviour
         float mh = Mathf.Min(desiredH, h - topOffset - 32f);
         modalRect = new Rect((w - mw) * 0.5f, topOffset + (h - topOffset - mh) * 0.5f, mw, mh);
 
-        MuseumUITheme.DrawWoodPanel(modalRect, 0.99f, false);
+        MuseumUITheme.DrawWoodPanel(modalRect, 0.92f, false);
 
         // Тёмный кассетный блок заголовка + вент-решётка + 4-цветная полоса кассеты снизу
         float hdrH = 44f;
