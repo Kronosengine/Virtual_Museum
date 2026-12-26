@@ -1,68 +1,78 @@
 {
-    "id": "room_3",
-    "title": "ифмен",
-    "size": [
-        20.0,
-        20.0
-    ],
-    "wallHeight": 4.0,
-    "roomModel": "Models/Rooms/ifmen.glb",
-    "roomModelPos": [
+  "id": "room_3",
+  "title": "ифмен",
+  "size": [
+    20.0,
+    20.0
+  ],
+  "wallHeight": 4.0,
+  "roomModel": "Models/Rooms/ifmen.glb",
+  "roomModelPos": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "roomModelRot": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "roomModelScale": [
+    3.0,
+    3.0,
+    3.0
+  ],
+  "modelLightScale": 0.019999999552965164,
+  "modelLightRange": 18.0,
+  "colliders": "mesh",
+  "floorColor": "#BFBFBF",
+  "wallColor": "#F2EFE6",
+  "spawn": [
+    0.0,
+    2.8580000400543213,
+    13.800000190734863
+  ],
+  "spawnYaw": 180.0,
+  "ambientColor": "#4A4A52",
+  "lights": [],
+  "objects": [
+    {
+      "id": "exit_door",
+      "type": "portal",
+      "shape": "cube",
+      "model": "Models/Furniture/Museum_Door.glb",
+      "image": "",
+      "anchor": "",
+      "pos": [
+        -0.0,
         0.0,
+        21.3
+      ],
+      "rot": [
         0.0,
+        180.0,
         0.0
-    ],
-    "roomModelRot": [
-        0.0,
-        0.0,
-        0.0
-    ],
-    "roomModelScale": [
-        3.0,
-        3.0,
-        3.0
-    ],
-    "modelLightScale": 0.019999999552965165,
-    "modelLightRange": 18.0,
-    "colliders": "box",
-    "floorColor": "#BFBFBF",
-    "wallColor": "#F2EFE6",
-    "spawn": [
-        0.0,
-        2.8580000400543215,
-        13.800000190734864
-    ],
-    "spawnYaw": 180.0,
-    "ambientColor": "#4A4A52",
-    "lights": [],
-    "objects": [
-        {
-            "id": "exit",
-            "type": "portal",
-            "shape": "none",
-            "model": "",
-            "image": "",
-            "anchor": "",
-            "pos": [
-                0.0,
-                4.748000144958496,
-                21.049999237060548
-            ],
-            "rot": [
-                0.0,
-                0.0,
-                0.0
-            ],
-            "scale": [
-                9.0,
-                9.479999542236329,
-                1.340000033378601
-            ],
-            "color": "#3AA56B",
-            "label": "Главный холл",
-            "target": "hall",
-            "info": "",
-            "infoFile": ""
-        }
-    ]
+      ],
+      "scale": [
+        3.408,
+        3.147,
+        3.501
+      ],
+      "color": "#FFFFFF",
+      "label": "Выход",
+      "author": "",
+      "target": "",
+      "info": "",
+      "infoFile": "",
+      "interactionConfigured": true,
+      "eEnabled": true,
+      "eMode": "back",
+      "fEnabled": false,
+      "fType": "text",
+      "fMediaPath": "",
+      "cEnabled": false,
+      "specialType": "",
+      "specialJson": ""
+    }
+  ]
 }
